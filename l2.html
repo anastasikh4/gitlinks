@@ -1891,5 +1891,743 @@ Sunday
       });
     })();
   </script>
+  <style id="hubExtraStyles">
+  details[open] > summary .hub-chevron { transform: rotate(180deg); }
+  .hub-chevron { transition: transform .2s ease; }
+  .hub-ring-arc { transition: stroke-dashoffset .45s cubic-bezier(.22,1,.36,1), opacity .2s ease; }
+  .hub-budget-row {
+    display: flex; align-items: center; gap: 10px;
+    background: rgba(255,255,255,.025); border: 1px solid rgba(255,255,255,.07);
+    padding: 8px 12px; border-radius: 12px; transition: .2s;
+  }
+  .hub-budget-row:hover { background: rgba(255,255,255,.05); border-color: rgba(255,255,255,.15); }
+</style>
+
+<script>
+(() => {
+  if (window.__hubPlan90000) return;
+  window.__hubPlan90000 = true;
+
+  ['hubLessonMonth', 'hubStatsDetails', 'hubBudgetWheel', 'hubBudgetWheel2']
+    .forEach(id => document.getElementById(id)?.remove());
+
+  const $ = id => document.getElementById(id);
+  const finTracker = $('finTracker');
+  const financeSummary = $('financeSummary');
+  const daysGrid = $('daysGrid');
+  const extraList = $('extraList');
+  const extraPayCb = $('extraPayCb');
+  const extraPayCustom = $('extraPayCustom');
+  const oldWheel = $('wheelChart')?.closest('details');
+  if (!finTracker || !financeSummary || !daysGrid || !extraList || !oldWheel) return;
+
+  const TAX = 0.04;
+  const DEFAULT_MONTH_PLAN = 90000;
+  const PLAN_KEY = 'hubMonthlyEarningsPlan_v1';
+  const SHORT_DAYS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+  const RING_C = 2 * Math.PI * 68;
+
+  const fmtRub = n => new Intl.NumberFormat('ru-RU').format(Math.round(n || 0)) + ' ₽';
+  const positive = v => {
+    const n = Number(v);
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  };
+  const pad = n => String(n).padStart(2, '0');
+  const dateKey = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const monthKey = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
+  const parseDateKey = str => {
+    const [y, m, d] = str.split('-').map(Number);
+    return new Date(y, m - 1, d);
+  };
+  const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+  const getMonday = d => new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7));
+  const weekDefaultMonth = monday => monthKey(addDays(monday, 3));
+
+  function readStore(key, fallback) {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(key) || 'null');
+      return parsed && typeof parsed === 'object' ? parsed : fallback;
+    } catch { return fallback; }
+  }
+  function writeStore(key, data) {
+    try { localStorage.setItem(key, JSON.stringify(data)); } catch {}
+  }
+
+  const savedPlan = Number(localStorage.getItem(PLAN_KEY));
+  let monthlyPlan = Number.isFinite(savedPlan) && savedPlan > 0 ? savedPlan : DEFAULT_MONTH_PLAN;
+
+  function el(tag, className = '', text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  const weekTemplate = Array.from({ length: 7 }, (_, dayIdx) => {
+    const card = daysGrid.querySelector(`.day-card[data-day="${dayIdx}"]`);
+    return {
+      lessons: card
+        ? [...card.querySelectorAll('.tasks .task-item input[type="checkbox"]')].map(cb => ({
+            id: cb.dataset.id,
+            name: cb.dataset.name || '',
+            price: positive(cb.dataset.price)
+          }))
+        : [],
+      payDefault: positive(card?.querySelector('.day-payment .pay-cb')?.dataset.default)
+    };
+  });
+
+  const defaultExtraItems = [...extraList.querySelectorAll('.task-item input[type="checkbox"]')].map(cb => ({
+    id: cb.dataset.id,
+    name: cb.dataset.name || '',
+    price: positive(cb.dataset.price)
+  }));
+  const defaultExtraIds = new Set(defaultExtraItems.map(item => item.id));
+  const extraPayDefault = extraPayCb ? positive(extraPayCb.dataset.default) : 0;
+
+  const STATS_KEY = 'hubTrackerRingState_v1';
+  const rawState = readStore(STATS_KEY, {});
+  const state = {
+    days: rawState.days && typeof rawState.days === 'object' ? rawState.days : {},
+    weeksExtra: rawState.weeksExtra && typeof rawState.weeksExtra === 'object' ? rawState.weeksExtra : {}
+  };
+  const saveState = () => writeStore(STATS_KEY, state);
+
+  financeSummary.insertAdjacentHTML('afterend', `
+    <details id="hubStatsDetails" class="mt-5 mb-5 rounded-2xl border border-white/10 bg-white/[.03] p-4">
+      <summary class="focus-ring flex items-center justify-between gap-3 text-sm font-semibold text-white">
+        <span>Занятия и заработок за месяц</span>
+        <span class="flex items-center gap-2.5 text-right">
+          <span id="hubStatsMini" class="text-xs font-medium text-emerald-300"></span>
+          <svg class="hub-chevron h-4 w-4 shrink-0 text-zinc-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
+          </svg>
+        </span>
+      </summary>
+
+      <div class="mt-4 rounded-[1.5rem] border border-white/10 bg-[#18191d] p-4 sm:p-6 shadow-2xl">
+        <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
+          <div id="hubPeriodTabs" class="inline-flex flex-wrap items-center gap-1 rounded-full border border-white/10 bg-black/25 p-1">
+            <button type="button" data-mode="week" class="hub-tab focus-ring rounded-full px-4 py-1.5 text-xs font-semibold transition">Неделя</button>
+            <button type="button" data-mode="month" class="hub-tab focus-ring rounded-full px-4 py-1.5 text-xs font-semibold transition">Месяц</button>
+            <button type="button" data-mode="year" class="hub-tab focus-ring rounded-full px-4 py-1.5 text-xs font-semibold transition">Год</button>
+            <button type="button" data-mode="all" class="hub-tab focus-ring rounded-full px-4 py-1.5 text-xs font-semibold transition">Все время</button>
+          </div>
+          <div class="flex items-center gap-2 text-sm font-semibold text-zinc-200">
+            <button id="hubPeriodPrev" type="button" class="focus-ring grid h-8 w-8 place-items-center rounded-full text-zinc-400 hover:bg-white/10 hover:text-white" aria-label="Предыдущий период">‹</button>
+            <span id="hubPeriodLabel" class="min-w-[88px] text-center tabular-nums"></span>
+            <button id="hubPeriodNext" type="button" class="focus-ring grid h-8 w-8 place-items-center rounded-full text-zinc-400 hover:bg-white/10 hover:text-white" aria-label="Следующий период">›</button>
+          </div>
+        </div>
+
+        <div class="grid items-center gap-6 md:grid-cols-[1fr_1fr_minmax(220px,1.05fr)]">
+          <div class="relative mx-auto h-44 w-44">
+            <svg viewBox="0 0 160 160" class="h-full w-full">
+              <circle cx="80" cy="80" r="68" fill="none" stroke="#2c2f36" stroke-width="11"/>
+              <circle id="hubLessonsArc" class="hub-ring-arc" cx="80" cy="80" r="68" fill="none" stroke="#ffffff"
+                stroke-width="11" stroke-linecap="round" transform="rotate(-90 80 80)"
+                stroke-dasharray="${RING_C.toFixed(2)}" stroke-dashoffset="${RING_C.toFixed(2)}" opacity="0"/>
+            </svg>
+            <div class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-4 text-center">
+              <span id="hubLessonsDone" class="text-3xl font-black leading-none text-white tabular-nums">0</span>
+              <span class="mt-1.5 text-[11px] leading-tight text-zinc-300">занятий<br>проведено</span>
+              <span id="hubLessonsPlan" class="mt-1 text-[11px] text-zinc-400">из 0</span>
+            </div>
+          </div>
+
+          <div class="relative mx-auto h-44 w-44">
+            <svg viewBox="0 0 160 160" class="h-full w-full">
+              <circle cx="80" cy="80" r="68" fill="none" stroke="#2c2f36" stroke-width="11"/>
+              <circle id="hubMoneyArc" class="hub-ring-arc" cx="80" cy="80" r="68" fill="none" stroke="#ffffff"
+                stroke-width="11" stroke-linecap="round" transform="rotate(-90 80 80)"
+                stroke-dasharray="${RING_C.toFixed(2)}" stroke-dashoffset="${RING_C.toFixed(2)}" opacity="0"/>
+            </svg>
+            <div class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-4 text-center">
+              <span id="hubMoneyRingVal" class="text-lg font-black leading-tight text-white tabular-nums">0 ₽</span>
+              <span id="hubMoneyRingPct" class="mt-1 text-[11px] font-semibold text-emerald-300">0% плана</span>
+              <span id="hubMoneyPlan" class="mt-0.5 text-[11px] text-zinc-400">из 90 000 ₽</span>
+            </div>
+          </div>
+
+          <div class="flex flex-col items-center text-center md:items-end md:text-right">
+            <div class="flex items-center gap-2 text-sm text-zinc-300">
+              <span>Заработано</span>
+              <button id="hubHelpBtn" type="button" class="focus-ring grid h-5 w-5 place-items-center rounded-full border border-zinc-400/60 text-[11px] font-bold text-zinc-300 hover:text-white" aria-label="Как считается">?</button>
+            </div>
+            <p id="hubEarnedBig" class="mt-2 text-3xl font-black tracking-tight text-white tabular-nums sm:text-4xl">0 ₽</p>
+            <p id="hubEarnedPlanLine" class="mt-1.5 text-sm font-semibold text-emerald-300">План месяца: 90 000 ₽</p>
+            <p id="hubEarnedNetLine" class="mt-0.5 text-[11px] text-zinc-500">План после налога (−4%): 86 400 ₽</p>
+            <label class="mt-3 inline-flex items-center gap-2 text-xs text-zinc-400">
+              План в месяц, ₽
+              <input id="hubMonthPlanInput" type="number" min="0" step="1000" value="90000"
+                class="fin-input w-28 text-right font-bold text-emerald-300" aria-label="Предполагаемый заработок в месяц">
+            </label>
+            <button id="hubDetailsBtn" type="button" class="focus-ring mt-4 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[.04] px-5 py-2 text-xs font-semibold text-zinc-100 hover:bg-white/10">
+              Подробно
+            </button>
+          </div>
+        </div>
+
+        <div id="hubHelpBox" class="mt-4 hidden rounded-xl border border-white/10 bg-black/30 p-3 text-xs leading-5 text-zinc-300">
+          <p>Изначальный план — <b class="text-white">90 000 ₽ в месяц</b>. Кольцо денег заполняется к этой сумме.</p>
+          <p>• Занятия за <b class="text-white">0 ₽</b> дают только +1 к счётчику занятий.</p>
+          <p>• Платные занятия, пакеты и разовые идут в заработок. Пакеты число занятий не увеличивают.</p>
+          <p>• Оплата за день добавляет сумму в заработок и <b class="text-white">+1 занятие</b>.</p>
+        </div>
+
+        <div id="hubBreakdownBox" class="mt-5 hidden border-t border-white/10 pt-4">
+          <div class="grid gap-3 text-xs sm:grid-cols-3">
+            <div class="rounded-xl border border-white/10 bg-black/25 p-3">
+              <p class="text-[10px] uppercase tracking-wider text-zinc-400">Занятия по расписанию</p>
+              <p id="hubBrLessons" class="mt-1 text-sm font-bold text-white">0 из 0</p>
+              <p id="hubBrLessonsMoney" class="mt-0.5 text-zinc-400">0 ₽</p>
+            </div>
+            <div class="rounded-xl border border-white/10 bg-black/25 p-3">
+              <p class="text-[10px] uppercase tracking-wider text-zinc-400">Оплата по дням</p>
+              <p id="hubBrDayPay" class="mt-1 text-sm font-bold text-white">0 дней</p>
+              <p id="hubBrDayPayMoney" class="mt-0.5 text-zinc-400">0 ₽ · каждое даёт +1 занятие</p>
+            </div>
+            <div class="rounded-xl border border-white/10 bg-black/25 p-3">
+              <p class="text-[10px] uppercase tracking-wider text-zinc-400">Пакеты и разовые</p>
+              <p id="hubBrExtraMoney" class="mt-1 text-sm font-bold text-emerald-300">0 ₽</p>
+              <p class="mt-0.5 text-zinc-400">только в заработок</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="mt-5 border-t border-white/10 pt-4">
+          <div class="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span class="text-zinc-400">Неделя в карточках: <b id="hubActiveWeekText" class="text-zinc-200"></b></span>
+            <div class="flex gap-2">
+              <button id="hubTodayWeekBtn" type="button" class="focus-ring rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] font-semibold text-zinc-300">Текущая неделя</button>
+              <button id="hubResetWeekBtn" type="button" class="focus-ring rounded-lg border border-rose-400/20 bg-rose-500/10 px-2.5 py-1 text-[11px] font-semibold text-rose-300">Сбросить неделю</button>
+            </div>
+          </div>
+          <div id="hubMonthWeeksBar" class="flex flex-wrap gap-1.5"></div>
+        </div>
+      </div>
+    </details>
+  `);
+
+  const today = new Date();
+  const todayMonday = getMonday(today);
+  let activeMonday = new Date(todayMonday);
+  let viewMode = 'month';
+  let cursorDate = new Date(today.getFullYear(), today.getMonth(), 1);
+  let restoringDom = false;
+  const planInput = $('hubMonthPlanInput');
+  planInput.value = monthlyPlan;
+
+  function makeCustomExtraRow(item) {
+    const label = el('label', 'task-item');
+    const left = el('span', 'flex min-w-0 items-center gap-2');
+    const input = el('input');
+    input.type = 'checkbox';
+    input.dataset.price = String(item.price);
+    input.dataset.name = item.name;
+    input.dataset.id = item.id;
+    left.append(input, el('span', 'truncate text-sm', item.name));
+    const right = el('span', 'shrink-0 text-right');
+    right.append(
+      el('span', 'text-sm font-semibold text-white', fmtRub(item.price)),
+      el('span', 'ml-2 text-[10px] text-rose-300', `налог ${fmtRub(Math.round(item.price * TAX))}`)
+    );
+    label.append(left, right);
+    return label;
+  }
+
+  function updateTrackerCalendarHeader(monday) {
+    const sunday = addDays(monday, 6);
+    const weekLabel = $('weekLabel');
+    if (weekLabel) {
+      weekLabel.textContent =
+        monday.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' }) + ' — ' +
+        sunday.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
+    }
+    const calDays = $('calendarDays');
+    const todayStr = today.toDateString();
+    if (calDays) {
+      calDays.innerHTML = Array.from({ length: 7 }, (_, i) => {
+        const dt = addDays(monday, i);
+        const cardDate = daysGrid.querySelector(`.cal-date[data-idx="${i}"]`);
+        if (cardDate) cardDate.textContent = `${dt.getDate()} ${dt.toLocaleDateString('ru-RU', { month: 'short' })}`;
+        const current = dt.toDateString() === todayStr;
+        return `<button type="button" data-scroll="${i}" class="rounded-lg py-2 text-[11px] ${
+          current ? 'bg-emerald-500/20 text-emerald-200' : 'hover:bg-white/10'
+        }">${SHORT_DAYS[i]}<br><span class="text-zinc-500">${dt.getDate()}</span></button>`;
+      }).join('');
+    }
+    $('hubActiveWeekText').textContent =
+      `${pad(monday.getDate())}.${pad(monday.getMonth() + 1)} – ${pad(sunday.getDate())}.${pad(sunday.getMonth() + 1)}.${sunday.getFullYear()}`;
+  }
+
+  function triggerExistingCalc() {
+    const sample = daysGrid.querySelector('.task-item input[type="checkbox"]');
+    if (!sample) return;
+    restoringDom = true;
+    try { sample.dispatchEvent(new Event('change', { bubbles: true })); }
+    finally { restoringDom = false; }
+  }
+
+  function resolveExtraMonthForWeek(monday) {
+    const existing = state.weeksExtra[dateKey(monday)]?.month;
+    const start = monthKey(monday);
+    const end = monthKey(addDays(monday, 6));
+    if (start === end) return start;
+    if (viewMode === 'month') {
+      const current = monthKey(cursorDate);
+      if (current === start || current === end) return current;
+    }
+    return existing === start || existing === end ? existing : weekDefaultMonth(monday);
+  }
+
+  function captureCurrentWeekFromDom() {
+    if (restoringDom) return;
+    for (let i = 0; i < 7; i++) {
+      const card = daysGrid.querySelector(`.day-card[data-day="${i}"]`);
+      if (!card) continue;
+      const key = dateKey(addDays(activeMonday, i));
+      const checked = [...card.querySelectorAll('.tasks .task-item input[type="checkbox"]:checked')].map(cb => cb.dataset.id);
+      const payBox = card.querySelector('.day-payment .pay-cb');
+      const payCustom = positive(card.querySelector('.day-payment .pay-custom-input')?.value);
+      const payChecked = payCustom > 0 ? false : Boolean(payBox?.checked);
+      if (checked.length || payChecked || payCustom > 0) state.days[key] = { checked, payCb: payChecked, payCustom };
+      else delete state.days[key];
+    }
+
+    const week = dateKey(activeMonday);
+    const inputs = [...extraList.querySelectorAll('.task-item input[type="checkbox"]')];
+    const checkedExtra = inputs.filter(cb => cb.checked).map(cb => cb.dataset.id);
+    const customItems = inputs.filter(cb => !defaultExtraIds.has(cb.dataset.id)).map(cb => ({
+      id: cb.dataset.id, name: cb.dataset.name || '', price: positive(cb.dataset.price)
+    }));
+    const extraCustom = positive(extraPayCustom?.value);
+    const extraChecked = extraCustom > 0 ? false : Boolean(extraPayCb?.checked);
+    if (checkedExtra.length || customItems.length || extraChecked || extraCustom > 0) {
+      state.weeksExtra[week] = {
+        month: resolveExtraMonthForWeek(activeMonday),
+        checked: checkedExtra, customItems,
+        extraPayCb: extraChecked, extraPayCustom: extraCustom
+      };
+    } else delete state.weeksExtra[week];
+    saveState();
+  }
+
+  function loadWeekIntoDom(monday) {
+    activeMonday = getMonday(monday);
+    restoringDom = true;
+    try {
+      updateTrackerCalendarHeader(activeMonday);
+      for (let i = 0; i < 7; i++) {
+        const card = daysGrid.querySelector(`.day-card[data-day="${i}"]`);
+        if (!card) continue;
+        const saved = state.days[dateKey(addDays(activeMonday, i))] || {};
+        const checked = new Set(saved.checked || []);
+        card.querySelectorAll('.tasks .task-item input[type="checkbox"]').forEach(cb => {
+          cb.checked = checked.has(cb.dataset.id);
+        });
+        const payBox = card.querySelector('.day-payment .pay-cb');
+        const payField = card.querySelector('.day-payment .pay-custom-input');
+        const custom = positive(saved.payCustom);
+        if (payBox) payBox.checked = custom > 0 ? false : Boolean(saved.payCb);
+        if (payField) {
+          payField.value = custom > 0 ? String(custom) : '';
+          payField.disabled = Boolean(payBox?.checked);
+        }
+      }
+
+      const savedExtra = state.weeksExtra[dateKey(activeMonday)] || {};
+      extraList.querySelectorAll('.task-item').forEach(row => {
+        const id = row.querySelector('input')?.dataset.id;
+        if (id && !defaultExtraIds.has(id)) row.remove();
+      });
+      (savedExtra.customItems || []).forEach(item => extraList.append(makeCustomExtraRow(item)));
+      const checkedExtra = new Set(savedExtra.checked || []);
+      extraList.querySelectorAll('.task-item input[type="checkbox"]').forEach(cb => {
+        cb.checked = checkedExtra.has(cb.dataset.id);
+      });
+      const extraCustom = positive(savedExtra.extraPayCustom);
+      if (extraPayCb) extraPayCb.checked = extraCustom > 0 ? false : Boolean(savedExtra.extraPayCb);
+      if (extraPayCustom) {
+        extraPayCustom.value = extraCustom > 0 ? String(extraCustom) : '';
+        extraPayCustom.disabled = Boolean(extraPayCb?.checked);
+      }
+    } finally { restoringDom = false; }
+    triggerExistingCalc();
+  }
+
+  function calcDaysSlice(dates) {
+    const out = {
+      planLessons: 0, doneLessons: 0, earnedLessonMoney: 0,
+      doneDayPayCount: 0, earnedDayPayMoney: 0
+    };
+    for (const date of dates) {
+      const tpl = weekTemplate[(date.getDay() + 6) % 7];
+      out.planLessons += tpl.lessons.length;
+      const saved = state.days[dateKey(date)];
+      if (!saved) continue;
+      const checked = new Set(saved.checked || []);
+      for (const lesson of tpl.lessons) {
+        if (!checked.has(lesson.id)) continue;
+        out.doneLessons++;
+        out.earnedLessonMoney += lesson.price;
+      }
+      const dayPay = positive(saved.payCustom) || (saved.payCb ? tpl.payDefault : 0);
+      if (dayPay > 0) {
+        out.doneDayPayCount++;
+        out.earnedDayPayMoney += dayPay;
+      }
+    }
+    return out;
+  }
+
+  function extraEarned(weekKeys) {
+    let sum = 0;
+    for (const key of weekKeys) {
+      const week = state.weeksExtra[key];
+      if (!week) continue;
+      const checked = new Set(week.checked || []);
+      for (const item of defaultExtraItems) if (checked.has(item.id)) sum += item.price;
+      for (const item of week.customItems || []) if (checked.has(item.id)) sum += positive(item.price);
+      sum += positive(week.extraPayCustom) || (week.extraPayCb ? extraPayDefault : 0);
+    }
+    return sum;
+  }
+
+  function monthDates(year, month) {
+    return Array.from({ length: new Date(year, month + 1, 0).getDate() }, (_, i) => new Date(year, month, i + 1));
+  }
+  function weekKeysForMonth(key) {
+    return Object.entries(state.weeksExtra)
+      .filter(([week, data]) => (data.month || weekDefaultMonth(parseDateKey(week))) === key)
+      .map(([week]) => week);
+  }
+  function monthsForAllTime() {
+    const months = new Set([monthKey(today)]);
+    Object.keys(state.days).forEach(key => months.add(key.slice(0, 7)));
+    Object.entries(state.weeksExtra).forEach(([week, data]) => {
+      months.add(data.month || weekDefaultMonth(parseDateKey(week)));
+    });
+    return months.size;
+  }
+
+  function periodMoneyPlan() {
+    if (viewMode === 'week') return Math.round(monthlyPlan * 7 / 30);
+    if (viewMode === 'year') return monthlyPlan * 12;
+    if (viewMode === 'all') return monthlyPlan * monthsForAllTime();
+    return monthlyPlan;
+  }
+
+  function computePeriodStats() {
+    let dates = [];
+    let weekKeys = [];
+    let label = '';
+    if (viewMode === 'week') {
+      dates = Array.from({ length: 7 }, (_, i) => addDays(activeMonday, i));
+      weekKeys = [dateKey(activeMonday)];
+      const end = dates[6];
+      label = `${pad(activeMonday.getDate())}.${pad(activeMonday.getMonth() + 1)} – ${pad(end.getDate())}.${pad(end.getMonth() + 1)}`;
+    } else if (viewMode === 'month') {
+      const year = cursorDate.getFullYear();
+      const month = cursorDate.getMonth();
+      dates = monthDates(year, month);
+      weekKeys = weekKeysForMonth(monthKey(cursorDate));
+      label = `${pad(month + 1)}.${year}`;
+    } else if (viewMode === 'year') {
+      const year = cursorDate.getFullYear();
+      for (let month = 0; month < 12; month++) {
+        dates.push(...monthDates(year, month));
+        weekKeys.push(...weekKeysForMonth(`${year}-${pad(month + 1)}`));
+      }
+      label = String(year);
+    } else {
+      const months = new Set([monthKey(today)]);
+      Object.keys(state.days).forEach(key => months.add(key.slice(0, 7)));
+      Object.entries(state.weeksExtra).forEach(([week, data]) => months.add(data.month || weekDefaultMonth(parseDateKey(week))));
+      months.forEach(key => {
+        const [year, month] = key.split('-').map(Number);
+        dates.push(...monthDates(year, month - 1));
+        weekKeys.push(...weekKeysForMonth(key));
+      });
+      label = 'Всё время';
+    }
+
+    const days = calcDaysSlice(dates);
+    const earnedExtraMoney = extraEarned(weekKeys);
+    return {
+      label, ...days, earnedExtraMoney,
+      totalDoneLessons: days.doneLessons + days.doneDayPayCount,
+      totalEarnedMoney: days.earnedLessonMoney + days.earnedDayPayMoney + earnedExtraMoney,
+      totalPlanMoney: periodMoneyPlan()
+    };
+  }
+
+  function setRing(id, done, total) {
+    const arc = $(id);
+    const ratio = total > 0 ? Math.min(1, Math.max(0, done / total)) : 0;
+    arc.style.opacity = ratio > 0 ? '1' : '0';
+    arc.style.strokeDashoffset = (RING_C * (1 - ratio)).toFixed(2);
+  }
+
+  function renderMonthWeeksStrip() {
+    const bar = $('hubMonthWeeksBar');
+    bar.replaceChildren();
+    const ref = viewMode === 'week' ? activeMonday : cursorDate;
+    const year = ref.getFullYear();
+    const month = ref.getMonth();
+    const key = `${year}-${pad(month + 1)}`;
+    const last = new Date(year, month + 1, 0);
+    const activeKey = dateKey(activeMonday);
+
+    for (let monday = getMonday(new Date(year, month, 1)); monday <= last; monday = addDays(monday, 7)) {
+      const dates = Array.from({ length: 7 }, (_, i) => addDays(monday, i)).filter(date => monthKey(date) === key);
+      const slice = calcDaysSlice(dates);
+      const owner = state.weeksExtra[dateKey(monday)]?.month || weekDefaultMonth(monday);
+      const extra = owner === key ? extraEarned([dateKey(monday)]) : 0;
+      const count = slice.doneLessons + slice.doneDayPayCount;
+      const earned = slice.earnedLessonMoney + slice.earnedDayPayMoney + extra;
+      const button = el('button', `focus-ring rounded-xl border px-3 py-1.5 text-left text-[11px] ${
+        dateKey(monday) === activeKey
+          ? 'border-emerald-400/50 bg-emerald-400/15 font-semibold text-emerald-100'
+          : 'border-white/10 bg-white/[.03] text-zinc-400 hover:bg-white/10'
+      }`);
+      button.type = 'button';
+      button.textContent = `${pad(dates[0].getDate())}–${pad(dates.at(-1).getDate())}.${pad(month + 1)}`;
+      if (count || earned) button.append(el('span', 'ml-1.5 text-[10px] opacity-80', `· ${count} зан. · ${fmtRub(earned)}`));
+      const selected = new Date(monday);
+      button.onclick = () => { loadWeekIntoDom(selected); renderStats(); };
+      bar.append(button);
+    }
+  }
+
+  function renderStats() {
+    const stats = computePeriodStats();
+    document.querySelectorAll('#hubPeriodTabs .hub-tab').forEach(button => {
+      const active = button.dataset.mode === viewMode;
+      button.className = `hub-tab focus-ring rounded-full px-4 py-1.5 text-xs font-semibold transition ${
+        active ? 'bg-white text-zinc-900 shadow' : 'text-zinc-300 hover:text-white'
+      }`;
+    });
+    $('hubPeriodLabel').textContent = stats.label;
+    const hideArrows = viewMode === 'all';
+    $('hubPeriodPrev').classList.toggle('invisible', hideArrows);
+    $('hubPeriodNext').classList.toggle('invisible', hideArrows);
+
+    $('hubLessonsDone').textContent = stats.totalDoneLessons;
+    $('hubLessonsPlan').textContent = `из ${stats.planLessons}`;
+    setRing('hubLessonsArc', stats.totalDoneLessons, stats.planLessons);
+
+    const earnedText = fmtRub(stats.totalEarnedMoney);
+    const money = $('hubMoneyRingVal');
+    money.textContent = earnedText;
+    money.className = `${earnedText.length > 9 ? 'text-sm' : 'text-lg'} font-black leading-tight text-white tabular-nums`;
+    const percent = stats.totalPlanMoney > 0 ? Math.round(stats.totalEarnedMoney / stats.totalPlanMoney * 100) : 0;
+    $('hubMoneyRingPct').textContent = `${percent}% плана`;
+    $('hubMoneyPlan').textContent = `из ${fmtRub(stats.totalPlanMoney)}`;
+    setRing('hubMoneyArc', stats.totalEarnedMoney, stats.totalPlanMoney);
+
+    $('hubEarnedBig').textContent = earnedText;
+    $('hubEarnedPlanLine').textContent = viewMode === 'month'
+      ? `План месяца: ${fmtRub(monthlyPlan)}`
+      : `План периода: ${fmtRub(stats.totalPlanMoney)} · месяц ${fmtRub(monthlyPlan)}`;
+    $('hubEarnedNetLine').textContent = `План после налога (−4%): ${fmtRub(monthlyPlan * (1 - TAX))}`;
+    if (document.activeElement !== planInput) planInput.value = monthlyPlan;
+
+    $('hubStatsMini').textContent = `${stats.totalDoneLessons} из ${stats.planLessons} · ${earnedText} / ${fmtRub(stats.totalPlanMoney)}`;
+    $('hubBrLessons').textContent = `${stats.doneLessons} из ${stats.planLessons} зан.`;
+    $('hubBrLessonsMoney').textContent = fmtRub(stats.earnedLessonMoney);
+    $('hubBrDayPay').textContent = `${stats.doneDayPayCount} дней`;
+    $('hubBrDayPayMoney').textContent = `${fmtRub(stats.earnedDayPayMoney)} · каждое даёт +1 занятие`;
+    $('hubBrExtraMoney').textContent = fmtRub(stats.earnedExtraMoney);
+    renderMonthWeeksStrip();
+  }
+
+  $('hubPeriodTabs').onclick = event => {
+    const button = event.target.closest('.hub-tab');
+    if (!button) return;
+    viewMode = button.dataset.mode;
+    if (viewMode === 'month') cursorDate = new Date(activeMonday.getFullYear(), activeMonday.getMonth(), 1);
+    renderStats();
+  };
+  function shiftPeriod(delta) {
+    if (viewMode === 'week') {
+      loadWeekIntoDom(addDays(activeMonday, delta * 7));
+      cursorDate = new Date(activeMonday.getFullYear(), activeMonday.getMonth(), 1);
+    } else if (viewMode === 'month') cursorDate = new Date(cursorDate.getFullYear(), cursorDate.getMonth() + delta, 1);
+    else if (viewMode === 'year') cursorDate = new Date(cursorDate.getFullYear() + delta, cursorDate.getMonth(), 1);
+    renderStats();
+  }
+  $('hubPeriodPrev').onclick = () => shiftPeriod(-1);
+  $('hubPeriodNext').onclick = () => shiftPeriod(1);
+  $('hubHelpBtn').onclick = () => $('hubHelpBox').classList.toggle('hidden');
+  $('hubDetailsBtn').onclick = () => $('hubBreakdownBox').classList.toggle('hidden');
+  $('hubTodayWeekBtn').onclick = () => {
+    cursorDate = new Date(today.getFullYear(), today.getMonth(), 1);
+    loadWeekIntoDom(todayMonday);
+    renderStats();
+  };
+  $('hubResetWeekBtn').onclick = () => {
+    if (!confirm('Сбросить все отметки и суммы за выбранную неделю?')) return;
+    for (let i = 0; i < 7; i++) delete state.days[dateKey(addDays(activeMonday, i))];
+    delete state.weeksExtra[dateKey(activeMonday)];
+    saveState();
+    loadWeekIntoDom(activeMonday);
+    renderStats();
+  };
+  planInput.addEventListener('input', () => {
+    monthlyPlan = positive(planInput.value);
+    localStorage.setItem(PLAN_KEY, String(monthlyPlan));
+    renderStats();
+  });
+  planInput.addEventListener('blur', () => {
+    if (!positive(planInput.value)) {
+      monthlyPlan = DEFAULT_MONTH_PLAN;
+      planInput.value = DEFAULT_MONTH_PLAN;
+      localStorage.setItem(PLAN_KEY, String(monthlyPlan));
+      renderStats();
+    }
+  });
+
+  function onTrackerChange(event) {
+    if (restoringDom || !event.target.matches('.task-item input, .pay-cb, .pay-custom-input')) return;
+    captureCurrentWeekFromDom();
+    renderStats();
+  }
+  finTracker.addEventListener('change', onTrackerChange);
+  finTracker.addEventListener('input', event => {
+    if (event.target.classList.contains('pay-custom-input')) onTrackerChange(event);
+  });
+  new MutationObserver(() => {
+    if (restoringDom) return;
+    captureCurrentWeekFromDom();
+    renderStats();
+  }).observe(extraList, { childList: true });
+
+  loadWeekIntoDom(activeMonday);
+  renderStats();
+
+  // Бюджетное колесо: доход по умолчанию тоже 90 000 ₽.
+  oldWheel.insertAdjacentHTML('afterend', `
+    <details id="hubBudgetWheel2" class="mt-5 rounded-2xl border border-white/10 bg-white/[.03] p-4">
+      <summary class="focus-ring flex items-center justify-between gap-3 text-sm font-semibold text-white">
+        <span>Бюджетное колесо</span>
+        <span class="flex items-center gap-2.5"><span id="hubBudget2Mini" class="text-xs font-medium text-indigo-300"></span>
+          <svg class="hub-chevron h-4 w-4 text-zinc-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+        </span>
+      </summary>
+      <div class="mt-4 flex flex-col gap-6 lg:flex-row">
+        <div class="flex w-full shrink-0 flex-col gap-4 lg:w-[350px]">
+          <label class="flex items-center justify-between rounded-2xl border border-white/10 bg-white/[.025] p-4 text-sm text-zinc-300">
+            Общий доход, ₽
+            <input id="hubBudget2Income" type="number" min="0" step="1000" class="fin-input w-32 border-emerald-500/30 text-right font-bold text-emerald-300">
+          </label>
+          <p id="hubBudget2Summary" class="px-1 text-xs text-zinc-400"></p>
+          <div id="hubBudget2List" class="scroll flex max-h-[460px] flex-col gap-2 overflow-y-auto pr-1"></div>
+          <button id="hubBudget2Add" type="button" class="rounded-xl border border-emerald-500/20 bg-emerald-500/10 px-4 py-3 text-sm font-semibold text-emerald-300">+ Добавить категорию</button>
+          <button id="hubBudget2Reset" type="button" class="rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-xs font-semibold text-zinc-400">Сбросить к исходным значениям</button>
+        </div>
+        <div class="flex min-w-0 flex-grow flex-col items-center">
+          <div class="relative h-[420px] w-full rounded-2xl border border-white/5 bg-[#0f172a] p-4 sm:h-[540px]"><div id="hubBudget2Chart" class="h-full w-full"></div></div>
+          <button id="hubBudget2Download" type="button" class="focus-ring mt-5 rounded-xl border border-white/10 bg-indigo-500/10 px-6 py-3 text-sm font-bold text-indigo-300">Скачать картинку</button>
+        </div>
+      </div>
+    </details>
+  `);
+
+  const BUDGET_KEY = 'hubBudgetWheel2_v1';
+  const PALETTE = ['#6366f1', '#10b981', '#f59e0b', '#8b5cf6', '#14b8a6', '#ec4899', '#f43f5e', '#0ea5e9'];
+  const DEFAULT_BUDGET = [
+    ['Квартира', 18000, '#6366f1'], ['Еда', 13000, '#10b981'], ['Кредит', 10000, '#f59e0b'],
+    ['Маркетплейс', 1000, '#8b5cf6'], ['Животные', 10000, '#14b8a6'], ['Отдых', 5000, '#ec4899'],
+    ['Благотворительность', 3000, '#f43f5e'], ['Телефон', 1000, '#0ea5e9'], ['Такси', 500, '#eab308'],
+    ['Транспорт', 1000, '#64748b'], ['Аптека', 1000, '#84cc16'], ['Одежда', 1000, '#d946ef'],
+    ['Подарки', 3000, '#ef4444'], ['Сплит', 1000, '#22d3ee']
+  ].map(([label, amount, color]) => ({ label, amount, color }));
+  const savedBudget = readStore(BUDGET_KEY, null);
+  let budgetData = Array.isArray(savedBudget?.categories)
+    ? savedBudget.categories.map(item => ({ label: String(item.label || ''), amount: positive(item.amount), color: item.color || '#6366f1' }))
+    : DEFAULT_BUDGET.map(item => ({ ...item }));
+  let colorIndex = 0;
+  let budgetChart = null;
+  let budgetFrame = 0;
+  const budgetPanel = $('hubBudgetWheel2');
+  const budgetIncome = $('hubBudget2Income');
+  const budgetList = $('hubBudget2List');
+  const budgetChartNode = $('hubBudget2Chart');
+  budgetIncome.value = savedBudget?.income ?? DEFAULT_MONTH_PLAN;
+
+  function saveBudget() {
+    writeStore(BUDGET_KEY, { income: positive(budgetIncome.value), categories: budgetData });
+  }
+  function drawBudget() {
+    const income = positive(budgetIncome.value);
+    const expenses = budgetData.reduce((sum, item) => sum + positive(item.amount), 0);
+    const free = income - expenses;
+    $('hubBudget2Summary').textContent = free >= 0
+      ? `Расходы: ${fmtRub(expenses)} · Свободные средства: ${fmtRub(free)}`
+      : `Расходы: ${fmtRub(expenses)} · Превышение на ${fmtRub(-free)}`;
+    $('hubBudget2Mini').textContent = `Доход ${fmtRub(income)} · Свободно ${fmtRub(Math.max(0, free))}`;
+    if (!budgetPanel.open || !budgetChartNode.clientWidth || !window.echarts) return null;
+    if (!budgetChart) budgetChart = window.echarts.init(budgetChartNode);
+    budgetChart.resize();
+    const data = budgetData.filter(item => positive(item.amount) > 0).map(item => ({
+      name: item.label.trim() || 'Без названия', value: positive(item.amount), itemStyle: { color: item.color }
+    }));
+    if (free > 0) data.push({ name: 'Свободные средства', value: free, itemStyle: { color: '#334155' } });
+    budgetChart.setOption({
+      tooltip: { trigger: 'item', backgroundColor: '#1e293b', borderColor: '#334155', textStyle: { color: '#f8fafc' }, formatter: p => `${p.name}: ${fmtRub(p.value)} (${p.percent}%)` },
+      series: [{ type: 'pie', radius: '65%', data, label: { color: '#e4e4e7', fontSize: 12, formatter: p => `${p.name}\n${fmtRub(p.value)}` }, labelLine: { length: 15, length2: 20 }, labelLayout: { hideOverlap: true } }]
+    }, true);
+    return budgetChart;
+  }
+  function scheduleBudget() {
+    cancelAnimationFrame(budgetFrame);
+    budgetFrame = requestAnimationFrame(drawBudget);
+  }
+  function renderBudgetCategories() {
+    budgetList.replaceChildren();
+    budgetData.forEach((item, index) => {
+      const row = el('div', 'hub-budget-row');
+      const swatch = el('div', 'h-4 w-4 shrink-0 rounded-md');
+      swatch.style.backgroundColor = item.color;
+      const name = el('input', 'w-full border-b border-transparent bg-transparent pb-1 text-sm text-zinc-200 outline-none focus:border-indigo-400/50');
+      name.value = item.label;
+      const amount = el('input', 'fin-input w-[90px] text-right');
+      amount.type = 'number'; amount.min = '0'; amount.step = '500'; amount.value = item.amount;
+      const remove = el('button', 'grid h-7 w-7 place-items-center rounded-lg bg-rose-500/10 text-rose-400', '×');
+      remove.type = 'button';
+      name.oninput = () => { item.label = name.value; saveBudget(); scheduleBudget(); };
+      amount.oninput = () => { item.amount = positive(amount.value); saveBudget(); scheduleBudget(); };
+      remove.onclick = () => { budgetData.splice(index, 1); saveBudget(); renderBudgetCategories(); scheduleBudget(); };
+      row.append(swatch, name, amount, remove);
+      budgetList.append(row);
+    });
+    scheduleBudget();
+  }
+  $('hubBudget2Add').onclick = () => {
+    budgetData.push({ label: 'Новая категория', amount: 0, color: PALETTE[colorIndex++ % PALETTE.length] });
+    saveBudget(); renderBudgetCategories();
+  };
+  $('hubBudget2Reset').onclick = () => {
+    if (!confirm('Вернуть доход 90 000 ₽ и исходные категории?')) return;
+    budgetIncome.value = DEFAULT_MONTH_PLAN;
+    budgetData = DEFAULT_BUDGET.map(item => ({ ...item }));
+    saveBudget(); renderBudgetCategories();
+  };
+  $('hubBudget2Download').onclick = () => {
+    const chart = drawBudget();
+    if (!chart) return;
+    const link = document.createElement('a');
+    link.href = chart.getDataURL({ type: 'png', pixelRatio: 2, backgroundColor: '#0f172a' });
+    link.download = 'budget_wheel.png';
+    document.body.append(link); link.click(); link.remove();
+  };
+  budgetIncome.addEventListener('input', () => { saveBudget(); scheduleBudget(); });
+  budgetPanel.addEventListener('toggle', scheduleBudget);
+  if (window.ResizeObserver) new ResizeObserver(scheduleBudget).observe(budgetChartNode);
+  [$('hubStatsDetails'), budgetPanel].forEach(panel => panel.addEventListener('keydown', event => event.stopPropagation()));
+  renderBudgetCategories();
+})();
+</script>
 </body>
 </html>
