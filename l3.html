@@ -4916,7 +4916,13 @@ th{color:#6a7591;font-weight:700}
       <option value="board">Board</option>
     </select>
     <span class="grow"></span>
-    <span id="saveState" style="font-size:12px;color:#7a849c"></span>
+    <span id="boardPagesBar" class="hidden" style="display:inline-flex;align-items:center;gap:4px">
+  <button class="btn sm" id="pPrev">◀</button>
+  <span id="pLabel" style="font-size:12px;font-weight:700">Page 1/1</span>
+  <button class="btn sm" id="pNext">▶</button>
+  <button class="btn sm pri" id="pAdd">+ Page</button>
+</span>
+<span id="saveState" style="font-size:12px;color:#7a849c"></span>
     <button class="btn" id="bSettings">Settings</button>
     <button class="btn" id="bExportDoc">Export HTML</button>
     <button class="btn pri" id="bPreview">Preview</button>
@@ -4977,8 +4983,9 @@ function LBRuntime() {
   const norm = s => String(s == null ? "" : s).trim().replace(/\s+/g, " ").toLowerCase();
   const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const isImg = s => { s = String(s || "").trim(); return /^data:image\//i.test(s) || /^https?:\/\/\S+\.(png|jpe?g|gif|webp|svg|avif)(\?\S*)?$/i.test(s); };
-  const TASKS = ["quiz", "truefalse", "gapfill", "matching", "ordering", "sorting", "builder", "open"];
-  const MOVABLE = ["heading", "text", "image", "sticky", "shape"];
+const TASKS = ["dialogue", "quiz", "truefalse", "gapfill", "matching", "ordering", "sorting", "builder", "open"];
+
+const MOVABLE = ["heading", "text", "image", "sticky", "shape", "dialogue", "quiz", "truefalse", "gapfill", "matching", "ordering", "sorting", "builder", "open"];
   const FIXED_H = ["image", "video", "embed", "sticky", "shape"];
   const TITLES = { quiz: "Choose the answer", truefalse: "True or false?", gapfill: "Fill in the gaps", matching: "Match the pairs", ordering: "Put in order", sorting: "Sort into groups", builder: "Build the sentence", open: "Your answer" };
 
@@ -5066,8 +5073,7 @@ function LBRuntime() {
       const s = h("div", "lb-shape-in"); s.style.background = b.color || "#dbe4ff"; w.appendChild(s);
     } else if (b.type === "divider") {
       w.appendChild(h("hr"));
-    } else if (b.type === "dialogue") {
-      w.appendChild(dialogue(b, mode));
+
     } else if (TASKS.indexOf(b.type) >= 0) {
       const card = h("div", "lb-card");
       card.appendChild(h("div", "lb-card-h", b.title || TITLES[b.type]));
@@ -5084,6 +5090,8 @@ function LBRuntime() {
   function summary(b) {
     const L = (x, n) => (x || []).length + " " + n;
     switch (b.type) {
+        case "dialogue": return L(b.lines, "lines");
+
       case "quiz": return (b.q || "") + "  — options: " + (b.options || []).join(" / ");
       case "truefalse": return L(b.statements, "statements");
       case "gapfill": return b.text || "";
@@ -5347,6 +5355,112 @@ function LBRuntime() {
       s.onclick = () => { if (!ta.value.trim()) return; done({ open: true, answer: ta.value.trim() }); say("Answer saved.", true); };
       body.append(ta, s);
     }
+    else if (b.type === "dialogue") {
+      const list = h("div", "lb-dl");
+      body.appendChild(list);
+      const colors = ["#4262ff", "#f08a24", "#16a37f", "#c2338a"];
+      const sides = {};
+      const lines = b.lines || [];
+      let step = 0, mistakesCount = 0;
+
+      function nextStep() {
+        if (step >= lines.length) {
+          say("Dialogue complete!", true);
+          done();
+          return;
+        }
+        const l = lines[step];
+        if (!(l.who in sides)) sides[l.who] = Object.keys(sides).length;
+        const k = sides[l.who];
+        const row = h("div", "lb-line" + (k % 2 ? " r" : ""));
+        const av = h("div", "lb-av", (l.who || "?").charAt(0).toUpperCase());
+        av.style.background = colors[k % colors.length];
+        const bub = h("div", "lb-bub");
+        bub.appendChild(h("span", "lb-who", l.who || ""));
+
+        const text = String(l.text || "").trim();
+        const choiceMatch = text.match(/^\{([^}]+)\}$/);
+
+        // Вариант А: Вся реплика — выбор логичного ответа {Верный|Ошибка 1|Ошибка 2}
+        if (choiceMatch) {
+          const opts = choiceMatch[1].split("|").map(s => s.trim()).filter(Boolean);
+          const correctText = opts[0];
+          const btnWrap = h("div", "lb-row");
+          btnWrap.style.marginTop = "6px";
+          shuffle(opts).forEach(opt => {
+            const x = btn(opt);
+            x.onclick = () => {
+              if (x.disabled) return;
+              if (norm(opt) === norm(correctText)) {
+                btnWrap.replaceChildren(document.createTextNode(correctText));
+                say("Great reply!", true);
+                step++;
+                setTimeout(nextStep, 350);
+              } else {
+                x.classList.add("bad");
+                x.disabled = true;
+                say("Not quite. Choose another reply.", false);
+                miss(l.who + ": " + opt);
+              }
+            };
+            btnWrap.appendChild(x);
+          });
+          bub.appendChild(btnWrap);
+          row.append(av, bub);
+          list.appendChild(row);
+        }
+        // Вариант Б: Реплика с пропущенным словом [слово]
+        else if (/\[([^\]]+)\]/.test(text)) {
+          const gapWrap = h("span", "lb-gap");
+          const fields = [];
+          const re = /\[([^\]]+)\]/g;
+          let last = 0, m;
+          while ((m = re.exec(text))) {
+            gapWrap.appendChild(document.createTextNode(text.slice(last, m.index)));
+            const inp = h("input"); inp.autocomplete = "off"; inp.placeholder = "..."; inp.style.width = "100px";
+            fields.push({ el: inp, ok: m[1].split("|").map(norm) });
+            gapWrap.appendChild(inp);
+            last = re.lastIndex;
+          }
+          gapWrap.appendChild(document.createTextNode(text.slice(last)));
+          const chk = h("button", "lb-b", "OK"); chk.type = "button"; chk.style.marginLeft = "6px"; chk.style.padding = "4px 10px";
+          chk.onclick = () => {
+            const bad = fields.filter(f => f.ok.indexOf(norm(f.el.value)) < 0);
+            fields.forEach(f => { f.el.style.borderColor = bad.indexOf(f) < 0 ? "#2fbf85" : "#e0657f"; });
+            if (!bad.length) {
+              fields.forEach(f => { f.el.disabled = true; });
+              chk.remove();
+              say("Correct!", true);
+              step++;
+              setTimeout(nextStep, 350);
+            } else {
+              say("Check the red word.", false);
+              miss(bad.map(f => f.el.value || "(empty)").join(", "));
+            }
+          };
+          fields.forEach(f => f.el.addEventListener("keydown", e => { if (e.key === "Enter") chk.click(); }));
+          bub.append(gapWrap, chk);
+          row.append(av, bub);
+          list.appendChild(row);
+        }
+        // Вариант В: Обычная реплика
+        else {
+          bub.appendChild(document.createTextNode(text));
+          row.append(av, bub);
+          list.appendChild(row);
+          step++;
+          if (b.reveal && step < lines.length && !/^\{/.test(lines[step].text.trim()) && !/\[/.test(lines[step].text)) {
+            const more = h("button", "lb-b", "Next line"); more.type = "button";
+            more.onclick = () => { more.remove(); nextStep(); };
+            list.appendChild(more);
+          } else {
+            nextStep();
+          }
+        }
+      }
+
+      if (lines.length) nextStep();
+    }
 
     body.appendChild(fb);
   }
@@ -5428,67 +5542,102 @@ function LBRuntime() {
     }
 
     function startBoard() {
-      const vp = h("div", "lb-board"), world = h("div", "lb-world");
-      vp.appendChild(world); area.appendChild(vp);
-      const cam = { x: 30, y: 30, s: 1 };
-      const apply = () => { world.style.transform = "translate(" + cam.x + "px," + cam.y + "px) scale(" + cam.s + ")"; };
-      blocks.forEach(b => {
-        const n = renderBlock(b, "play", report);
-        n.style.left = (b.x || 0) + "px"; n.style.top = (b.y || 0) + "px"; n.style.width = (b.w || 360) + "px";
-        if (FIXED_H.indexOf(b.type) >= 0 && b.h) n.style.height = b.h + "px";
-        if (MOVABLE.indexOf(b.type) >= 0 && !b.locked) movable(n, b);
-        world.appendChild(n);
-      });
-      function movable(n, b) {
-        n.classList.add("lb-move");
-        let g = null;
-        n.addEventListener("pointerdown", e => {
-          if (e.button !== 0 && e.pointerType === "mouse") return;
-          e.stopPropagation(); e.preventDefault();
-          g = { id: e.pointerId, sx: e.clientX, sy: e.clientY, x: b.x || 0, y: b.y || 0 };
-          n.setPointerCapture(e.pointerId);
+      const maxP = Math.max(0, ...blocks.map(b => b.page || 0));
+      let pageIdx = 0;
+      const cache = {};
+
+      const pBadge = h("span", "lb-muted");
+      pBadge.style.fontWeight = "700";
+      const back = h("button", "lb-nav ghost", "Back");
+      const next = h("button", "lb-nav", "Next");
+      top.append(pBadge, back, next);
+
+      function showBoardPage() {
+        area.replaceChildren();
+        const vp = h("div", "lb-board"), world = h("div", "lb-world");
+        vp.appendChild(world); area.appendChild(vp);
+        const cam = { x: 30, y: 30, s: 1 };
+        const apply = () => { world.style.transform = "translate(" + cam.x + "px," + cam.y + "px) scale(" + cam.s + ")"; };
+
+        if (!cache[pageIdx]) {
+          cache[pageIdx] = blocks.filter(b => (b.page || 0) === pageIdx).map(b => {
+            const n = renderBlock(b, "play", report);
+            n.style.left = (b.x || 0) + "px"; n.style.top = (b.y || 0) + "px"; n.style.width = (b.w || 360) + "px";
+            if (FIXED_H.indexOf(b.type) >= 0 && b.h) n.style.height = b.h + "px";
+            if (MOVABLE.indexOf(b.type) >= 0 && !b.locked) movable(n, b, () => cam.s);
+            return n;
+          });
+        }
+        cache[pageIdx].forEach(n => world.appendChild(n));
+
+        function movable(n, b, getScale) {
+          n.classList.add("lb-move");
+          let g = null;
+          n.addEventListener("pointerdown", e => {
+           if ((e.button !== 0 && e.pointerType === "mouse") || e.target.closest("button,input,select,textarea,.lb-card-b")) return;
+
+            e.stopPropagation(); e.preventDefault();
+            g = { id: e.pointerId, sx: e.clientX, sy: e.clientY, x: b.x || 0, y: b.y || 0 };
+            n.setPointerCapture(e.pointerId);
+          });
+          n.addEventListener("pointermove", e => {
+            if (!g || e.pointerId !== g.id) return;
+            const s = getScale();
+            b.x = Math.round(g.x + (e.clientX - g.sx) / s); b.y = Math.round(g.y + (e.clientY - g.sy) / s);
+            n.style.left = b.x + "px"; n.style.top = b.y + "px";
+          });
+          const end = e => { if (g && e.pointerId === g.id) g = null; };
+          n.addEventListener("pointerup", end); n.addEventListener("pointercancel", end);
+        }
+
+        let pan = null;
+        vp.addEventListener("pointerdown", e => {
+          if (e.target !== vp && e.target !== world) return;
+          pan = { id: e.pointerId, sx: e.clientX, sy: e.clientY, x: cam.x, y: cam.y };
+          vp.setPointerCapture(e.pointerId);
         });
-        n.addEventListener("pointermove", e => {
-          if (!g || e.pointerId !== g.id) return;
-          b.x = Math.round(g.x + (e.clientX - g.sx) / cam.s); b.y = Math.round(g.y + (e.clientY - g.sy) / cam.s);
-          n.style.left = b.x + "px"; n.style.top = b.y + "px";
-        });
-        const end = e => { if (g && e.pointerId === g.id) g = null; };
-        n.addEventListener("pointerup", end); n.addEventListener("pointercancel", end);
+        vp.addEventListener("pointermove", e => { if (pan && e.pointerId === pan.id) { cam.x = pan.x + e.clientX - pan.sx; cam.y = pan.y + e.clientY - pan.sy; apply(); } });
+        const endPan = e => { if (pan && e.pointerId === pan.id) pan = null; };
+        vp.addEventListener("pointerup", endPan); vp.addEventListener("pointercancel", endPan);
+
+        const zoom = (f, cx, cy) => {
+          const r = vp.getBoundingClientRect();
+          const x = cx == null ? r.width / 2 : cx - r.left, y = cy == null ? r.height / 2 : cy - r.top;
+          const s = Math.max(.2, Math.min(2.5, cam.s * f));
+          cam.x = x - (x - cam.x) * s / cam.s; cam.y = y - (y - cam.y) * s / cam.s; cam.s = s; apply();
+        };
+        vp.addEventListener("wheel", e => {
+          if (e.target.closest("textarea,input,select,iframe,.lb-card-b")) return;
+          e.preventDefault(); zoom(e.deltaY < 0 ? 1.1 : 1 / 1.1, e.clientX, e.clientY);
+        }, { passive: false });
+
+        const fit = () => {
+          const ns = Array.from(world.children); if (!ns.length) return;
+          let a = 1e9, bb = 1e9, c = -1e9, d = -1e9;
+          ns.forEach(n => { const x = n.offsetLeft, y = n.offsetTop; a = Math.min(a, x); bb = Math.min(bb, y); c = Math.max(c, x + n.offsetWidth); d = Math.max(d, y + n.offsetHeight); });
+          const s = Math.max(.2, Math.min(1.2, (vp.clientWidth - 60) / (c - a), (vp.clientHeight - 60) / (d - bb)));
+          cam.s = s; cam.x = (vp.clientWidth - (c - a) * s) / 2 - a * s; cam.y = (vp.clientHeight - (d - bb) * s) / 2 - bb * s; apply();
+        };
+        const zb = h("div", "lb-zoom");
+        [["-", () => zoom(1 / 1.2)], ["+", () => zoom(1.2)], ["Fit", fit]].forEach(([t, f]) => { const x = h("button", "lb-nav ghost", t); x.onclick = f; zb.appendChild(x); });
+        vp.appendChild(zb);
+
+        pBadge.textContent = "Page " + (pageIdx + 1) + "/" + (maxP + 1);
+        back.disabled = pageIdx === 0;
+        next.textContent = pageIdx === maxP ? "Finish" : "Next";
+        apply();
+        requestAnimationFrame(fit);
       }
-      let pan = null;
-      vp.addEventListener("pointerdown", e => {
-        if (e.target !== vp && e.target !== world) return;
-        pan = { id: e.pointerId, sx: e.clientX, sy: e.clientY, x: cam.x, y: cam.y };
-        vp.setPointerCapture(e.pointerId);
-      });
-      vp.addEventListener("pointermove", e => { if (pan && e.pointerId === pan.id) { cam.x = pan.x + e.clientX - pan.sx; cam.y = pan.y + e.clientY - pan.sy; apply(); } });
-      const endPan = e => { if (pan && e.pointerId === pan.id) pan = null; };
-      vp.addEventListener("pointerup", endPan); vp.addEventListener("pointercancel", endPan);
-      const zoom = (f, cx, cy) => {
-        const r = vp.getBoundingClientRect();
-        const x = cx == null ? r.width / 2 : cx - r.left, y = cy == null ? r.height / 2 : cy - r.top;
-        const s = Math.max(.2, Math.min(2.5, cam.s * f));
-        cam.x = x - (x - cam.x) * s / cam.s; cam.y = y - (y - cam.y) * s / cam.s; cam.s = s; apply();
+
+      back.onclick = () => { if (pageIdx > 0) { pageIdx--; showBoardPage(); } };
+      next.onclick = () => {
+        if (pageIdx < maxP) { pageIdx++; showBoardPage(); }
+        else { pBadge.remove(); back.remove(); next.remove(); finish(); }
       };
-      vp.addEventListener("wheel", e => {
-        if (e.target.closest("textarea,input,select,iframe,.lb-card-b")) return;
-        e.preventDefault(); zoom(e.deltaY < 0 ? 1.1 : 1 / 1.1, e.clientX, e.clientY);
-      }, { passive: false });
-      const fit = () => {
-        const ns = Array.from(world.children); if (!ns.length) return;
-        let a = 1e9, bb = 1e9, c = -1e9, d = -1e9;
-        ns.forEach(n => { const x = n.offsetLeft, y = n.offsetTop; a = Math.min(a, x); bb = Math.min(bb, y); c = Math.max(c, x + n.offsetWidth); d = Math.max(d, y + n.offsetHeight); });
-        const s = Math.max(.2, Math.min(1.2, (vp.clientWidth - 60) / (c - a), (vp.clientHeight - 60) / (d - bb)));
-        cam.s = s; cam.x = (vp.clientWidth - (c - a) * s) / 2 - a * s; cam.y = (vp.clientHeight - (d - bb) * s) / 2 - bb * s; apply();
-      };
-      const zb = h("div", "lb-zoom");
-      [["-", () => zoom(1 / 1.2)], ["+", () => zoom(1.2)], ["Fit", fit]].forEach(([t, f]) => { const x = h("button", "lb-nav ghost", t); x.onclick = f; zb.appendChild(x); });
-      vp.appendChild(zb);
-      top.appendChild(finishButton());
-      apply();
-      requestAnimationFrame(fit);
+
+      showBoardPage();
     }
+
 
     function finish() {
       const clean = graded.filter(t => results[t.id] && results[t.id].solved && !results[t.id].mistakes.length).length;
@@ -5611,7 +5760,7 @@ const DEF = {
   image: { src: "", caption: "", fit: "contain", w: 380, h: 260 },
   video: { url: "", w: 480, h: 280 },
   embed: { url: "", title: "Embedded activity", w: 560, h: 420 },
-  dialogue: { title: "Dialogue", reveal: true, lines: [{ who: "Anna", text: "Hi! What can you do?" }, { who: "Tom", text: "I can ride a bike. And you?" }, { who: "Anna", text: "I can swim." }], w: 440 },
+  dialogue: { title: "Dialogue", reveal: true, lines: [{ who: "Max", text: "Hi, Mia! Are you free tonight?" }, { who: "Mia", text: "{I think so. Why?|Yes, he does.|I brush my teeth.}" }, { who: "Max", text: "How about watching a funny sitcom at 7:00?" }, { who: "Mia", text: "I'd love to, but I [always] help around the house in the evening." }, { who: "Max", text: "No problem! Let's meet tomorrow!" }], w: 460 },
   sticky: { text: "Note", color: "#fff176", w: 220, h: 170 },
   shape: { color: "#dbe4ff", w: 260, h: 160 },
   divider: { w: 500 },
@@ -5885,18 +6034,88 @@ function docFromJson(text) {
 }
 
 function homeData(c) {
-  c.append(el("h1", "", "Backup and import"), el("p", "sub", "Your library lives in this browser. Download a backup regularly and to move to another computer."));
+  c.append(
+    el("h1", "", "Backup and import"),
+    el("p", "sub", "Your library lives in this browser. Download a backup regularly or paste JSON text below to import lessons.")
+  );
+
+  // Кнопки скачивания и импорта файлом
   const a = el("div", "actions");
-  const b1 = el("button", "btn pri", "Download full backup"); b1.onclick = () => download(JSON.stringify({ format: "lesson-board", version: 1, docs, collections, attempts }), "lesson-board-backup.json", "application/json");
-  const b2 = el("button", "btn", "Import backup or lesson JSON"); b2.onclick = () => $("#fileJson").click();
-  a.append(b1, b2); c.appendChild(a);
+  const b1 = el("button", "btn pri", "Download full backup");
+  b1.onclick = () => download(
+    JSON.stringify({ format: "lesson-board", version: 1, docs, collections, attempts }),
+    "lesson-board-backup.json",
+    "application/json"
+  );
+  const b2 = el("button", "btn", "Import from .json file");
+  b2.onclick = () => $("#fileJson").click();
+  a.append(b1, b2);
+  c.appendChild(a);
+
+  // Новый блок: вставка JSON текстом
+  const box = el("div", "box");
+  box.appendChild(el("h3", "", "📋 Вставить JSON текстом (урок или библиотеку)"));
+  const ta = el("textarea", "inp mono");
+  ta.style.minHeight = "180px";
+  ta.placeholder = "Вставь сюда скопированный JSON-код урока или резервной копии...";
+
+  const btnRow = el("div", "actions");
+  btnRow.style.marginTop = "10px";
+
+  const impBtn = el("button", "btn pri", "✨ Импортировать из текста");
+  impBtn.onclick = () => {
+    const raw = ta.value.trim();
+    if (!raw) return toast("Вставь JSON-код в поле выше.");
+    try {
+      const cleaned = raw.replace(/^```(?:json)?/i, "").replace(/```$/, "").trim();
+      const j = JSON.parse(cleaned);
+      let n = 0;
+      if (j.format === "lesson-board" && j.docs) {
+        Object.values(j.docs).forEach(d => {
+          if (d && Array.isArray(d.blocks)) {
+            if (docs[d.id]) d.id = uid();
+            docs[d.id] = d;
+            n++;
+          }
+        });
+        (j.collections || []).forEach(col => {
+          if (col && Array.isArray(col.docIds)) {
+            col.id = uid();
+            collections.push(col);
+          }
+        });
+        (j.attempts || []).forEach(att => attempts.push(att));
+        save();
+        toast("Импортировано материалов: " + n);
+        showHome("materials");
+      } else {
+        const d = Array.isArray(j.blocks) && j.id ? j : docFromJson(cleaned);
+        if (docs[d.id]) d.id = uid();
+        docs[d.id] = d;
+        save();
+        toast("Создан урок: " + d.title);
+        openEditor(d.id);
+      }
+    } catch (err) {
+      toast("Ошибка в JSON: " + err.message);
+    }
+  };
+
+  const clrBtn = el("button", "btn", "Очистить");
+  clrBtn.onclick = () => { ta.value = ""; };
+
+  btnRow.append(impBtn, clrBtn);
+  box.append(ta, btnRow);
+  c.appendChild(box);
+
   c.appendChild(el("p", "sub", "Importing adds materials; existing ones are not deleted. Uploaded images are stored inside the materials, so large photos make backups bigger — image links keep files small."));
 }
+
 
 /* =====================================================================
    EDITOR VIEW
    ===================================================================== */
-let doc = null, selId = null;
+let doc = null, selId = null, curPage = 0;
 const cam = { x: 120, y: 40, s: 1 };
 
 const ICON = {
@@ -5931,6 +6150,7 @@ function buildTools() {
 function openEditor(id) {
   doc = docs[id]; if (!doc) return;
   selId = null;
+curPage = 0;
   $("#homeView").classList.add("hidden"); $("#editorView").classList.remove("hidden");
   $("#topHome").classList.add("hidden"); $("#topEditor").classList.remove("hidden");
   $("#docTitle").value = doc.title; $("#docKind").value = doc.kind;
@@ -5944,6 +6164,7 @@ function touch() { doc.updated = Date.now(); save(); }
 
 function addBlock(type) {
   const b = makeBlock(type);
+   b.page = curPage;
   if (doc.kind === "board") {
     const c = $("#canvas");
     b.x = Math.round((c.clientWidth / 2 - cam.x) / cam.s - (b.w || 300) / 2 + (Math.random() * 40 - 20));
@@ -5971,6 +6192,8 @@ function renderCanvas() {
 }
 
 function renderPage(c) {
+    $("#boardPagesBar").classList.add("hidden");
+
   const paper = el("div", "paper lb-root"); paper.style.setProperty("--lb-accent", doc.accent);
   if (!doc.blocks.length) paper.appendChild(el("div", "empty-hint", "Use the toolbar on the left to add text, media and tasks."));
   doc.blocks.forEach((b, i) => {
@@ -5991,8 +6214,12 @@ function renderPage(c) {
 }
 
 function renderBoard(c) {
+  const maxP = Math.max(0, ...(doc.blocks || []).map(x => x.page || 0), curPage);
+  $("#boardPagesBar").classList.remove("hidden");
+  $("#pLabel").textContent = "Page " + (curPage + 1) + "/" + (maxP + 1);
   const world = el("div", "world lb-root"); world.style.setProperty("--lb-accent", doc.accent);
-  doc.blocks.forEach(b => {
+  doc.blocks.filter(b => (b.page || 0) === curPage).forEach(b => {
+
     const n = el("div", "ed-el" + (b.id === selId ? " sel" : "") + (b.locked ? " locked" : "")); n.dataset.bid = b.id;
     n.style.left = (b.x || 0) + "px"; n.style.top = (b.y || 0) + "px"; n.style.width = (b.w || 360) + "px";
     const fixed = RT.FIXED_H.indexOf(b.type) >= 0;
@@ -6043,6 +6270,7 @@ $("#zIn").onclick = () => zoom(1.2); $("#zOut").onclick = () => zoom(1 / 1.2); $
 
 function dragEl(n, b) {
   n.addEventListener("pointerdown", e => {
+      if (b.locked) return;
     if (e.target.classList.contains("rs") || (e.button !== 0 && e.pointerType === "mouse")) return;
     e.stopPropagation(); select(b.id);
     const g = { sx: e.clientX, sy: e.clientY, x: b.x || 0, y: b.y || 0 };
@@ -6054,6 +6282,7 @@ function dragEl(n, b) {
 }
 function resizeEl(rs, n, b, fixed) {
   rs.addEventListener("pointerdown", e => {
+       if (b.locked) return;
     e.stopPropagation(); e.preventDefault();
     const g = { sx: e.clientX, sy: e.clientY, w: b.w || n.offsetWidth, h: b.h || n.offsetHeight };
     rs.setPointerCapture(e.pointerId);
@@ -6149,7 +6378,7 @@ function renderInspector() {
     case "image": add(imageIn(b, "src"), fld("Caption", tIn(b, "caption")), fld("Fit", sIn(b, "fit", [["contain", "Whole image"], ["cover", "Fill frame"]]))); break;
     case "video": add(fld("YouTube or .mp4 link", tIn(b, "url"), "Example: https://www.youtube.com/watch?v=...")); break;
     case "embed": add(fld("Embed link", tIn(b, "url"), "Use the embed/share link from WordWall, LearningApps, Genially, Liveworksheets and similar sites. Some sites do not allow embedding."), fld("Height (px)", tIn(b, "h", "number"))); break;
-    case "dialogue": add(fld("Lines: one per line, \"Name: text\"", listIn(b, "lines", a => a.map(l => l.who + ": " + l.text).join("\n"), t => lines(t).map(s => { const x = split2(s, ":"); return x ? { who: x[0], text: x[1] } : { who: "", text: s }; }))), cIn(b, "reveal", "Show lines one by one for the student")); break;
+    case "dialogue": add(fld("Lines (Name: text | Name: {Right reply|Wrong 1|Wrong 2} | Name: I [missing] word)", listIn(b, "lines", a => a.map(l => l.who + ": " + l.text).join("\n"), t => lines(t).map(s => { const x = split2(s, ":"); return x ? { who: x[0], text: x[1] } : { who: "", text: s }; }))), cIn(b, "reveal", "Show lines one by one for the student")); break;
     case "sticky": add(fld("Text", tIn(b, "text", "area")), fld("Colour", tIn(b, "color", "color"))); break;
     case "shape": add(fld("Colour", tIn(b, "color", "color"))); break;
     case "divider": add(el("div", "note", "A dashed line that separates sections.")); break;
@@ -6212,6 +6441,19 @@ function exportDoc(d) { download(buildHtml({ type: "doc", doc: d }), fname(d.tit
 /* ---------- Events ---------- */
 $$("#side button").forEach(b => { b.onclick = () => showHome(b.dataset.tab); });
 $("#bBack").onclick = () => showHome();
+$("#pPrev").onclick = () => {
+  if (curPage > 0) { curPage--; selId = null; renderCanvas(); renderInspector(); fitBoard(); }
+};
+$("#pNext").onclick = () => {
+  const maxP = Math.max(0, ...(doc.blocks || []).map(x => x.page || 0), curPage);
+  if (curPage < maxP) { curPage++; selId = null; renderCanvas(); renderInspector(); fitBoard(); }
+};
+$("#pAdd").onclick = () => {
+  const maxP = Math.max(0, ...(doc.blocks || []).map(x => x.page || 0));
+  curPage = maxP + 1; selId = null; renderCanvas(); renderInspector();
+  toast("Page " + (curPage + 1));
+};
+
 $("#docTitle").oninput = e => { doc.title = e.target.value; touch(); };
 $("#docKind").onchange = e => {
   doc.kind = e.target.value;
