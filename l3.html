@@ -955,6 +955,12 @@ textarea.text-editor::placeholder {
               <button class="btn" data-value="B1">B1</button>
               <button class="btn" data-value="B2">B2</button>
             </div>
+            <h2 style="margin-top:17px">Output format</h2>
+<div class="settings-buttons" id="formatOptions">
+  <button class="btn active" data-value="html">Standalone HTML</button>
+  <button class="btn" data-value="board_json">JSON for Lesson Board (1 task per page)</button>
+</div>
+
           </section>
 
           <section class="panel">
@@ -3448,6 +3454,7 @@ const DEFAULT_RESULTS_URL =
 
 let selectedAudience = "kid";
 let selectedLevel = "textbook";
+let selectedFormat = "html";
 let selectedTemplateId = null;
 
 const audienceGuidance = {
@@ -3477,7 +3484,12 @@ function updateSettingButtons() {
   $$("#levelOptions [data-value]").forEach(button => {
     button.classList.toggle("active", button.dataset.value === selectedLevel);
   });
+
+  $$("#formatOptions [data-value]").forEach(button => {
+    button.classList.toggle("active", button.dataset.value === selectedFormat);
+  });
 }
+
 
 function saveSettings() {
   try {
@@ -3525,6 +3537,12 @@ $$("#levelOptions [data-value]").forEach(button => {
     selectedLevel = button.dataset.value;
     updateSettingButtons();
     saveSettings();
+  };
+});
+$$("#formatOptions [data-value]").forEach(button => {
+  button.onclick = () => {
+    selectedFormat = button.dataset.value;
+    updateSettingButtons();
   };
 });
 
@@ -4609,6 +4627,36 @@ function buildPrompt() {
   const task = $("#textbookTask").value.trim();
   const code = $("#exampleCode").value.trim();
   const resultsUrl = $("#resultsUrl").value.trim();
+  
+    if (selectedFormat === "board_json") {
+    const output = `Create an interactive English lesson as valid JSON for my multi-page Lesson Board.
+
+AUDIENCE & LEVEL:
+- Audience: ${selectedAudience} (${audienceGuidance[selectedAudience]})
+- Level: ${selectedLevel === "textbook" ? "Match the textbook task" : selectedLevel} (${levelGuidance[selectedLevel]})
+
+RULES:
+- Return ONLY valid JSON (no markdown fences, no comments, no explanations).
+- Use "kind": "board" and put ONE interactive task per board page ("page": 0, "page": 1, "page": 2, etc.).
+- Write NEW sentences testing the exact same grammar/vocabulary rules from the task below. Do not copy original sentences.
+- Use varied task types:
+  * "dialogue": lines with {"who": "Name", "text": "..."}. For reply choice use {"who": "Name", "text": "{Correct reply|Wrong 1|Wrong 2}"}. For missing word gap use {"who": "Name", "text": "Sentence with [word] gap"}.
+  * "matching": {"pairs": [{"left": "word or image URL", "right": "phrase"}]}
+  * "gapfill": {"text": "Typed gap [answer] and dropdown {right|wrong1|wrong2}"}
+  * "sorting": {"groups": ["Group A", "Group B"], "items": [{"text": "...", "group": "Group A"}]}
+  * "builder": {"sentence": "Correct sentence words."}
+  * "quiz": {"q": "...", "options": ["right", "wrong"], "answer": 0}
+  * "truefalse": {"statements": [{"text": "...", "ok": true}]}
+- Add a helpful grammar/vocabulary "sticky" note on each page next to the task (around x: 580, y: 100), and place the task at x: 40, y: 100, w: 510.
+
+---
+TEXTBOOK TASK / PHOTO:
+${task || "[I will attach the textbook photo separately]"}`;
+
+    $("#promptOutput").value = output;
+    return output;
+  }
+
 
   const output = `${instructions}
 
@@ -5731,7 +5779,7 @@ const MOVABLE = ["heading", "text", "image", "sticky", "shape", "dialogue", "qui
 
 
     function finish() {
-      const clean = graded.filter(t => results[t.id] && results[t.id].solved && !results[t.id].mistakes.length).length;
+const clean = graded.filter(t => results[t.id] && results[t.id].solved).length;
       const mistakes = [];
       const details = tasks.map(t => {
         const r = results[t.id] || { solved: false, mistakes: [] };
@@ -5747,7 +5795,7 @@ const MOVABLE = ["heading", "text", "image", "sticky", "shape", "dialogue", "qui
       const pct = graded.length ? Math.round(clean / graded.length * 100) : 100;
       p.append(h("h2", "", pct >= 80 ? "Great job!" : pct >= 50 ? "Good work!" : "Keep practising!"),
         h("div", "lb-big", clean + " / " + graded.length),
-        h("div", "lb-muted", "Correct on the first try" + (student ? " · " + student : "")));
+        h("div", "lb-muted", "Completed tasks" + (student ? " · " + student : "")));
       const list = h("div", "lb-res");
       details.forEach(d => list.appendChild(h("div", d.solved && !d.mistakes.length ? "y" : d.solved ? "" : "n",
         d.title + ": " + (d.type === "open" ? (d.answer ? "answer saved" : "no answer") : !d.solved ? "not completed" : d.mistakes.length ? "solved after " + d.mistakes.length + " mistake(s)" : "correct"))));
@@ -5759,12 +5807,27 @@ const MOVABLE = ["heading", "text", "image", "sticky", "shape", "dialogue", "qui
 
       if (opts.onResult) opts.onResult(attempt);
       if (opts.preview) { status.textContent = "Preview mode: results are not sent online."; return; }
-      if (!doc.resultsUrl) return;
-      const body = new URLSearchParams({ lesson: attempt.lesson, student: attempt.student, score: String(attempt.score), total: String(attempt.total), mistakes: attempt.mistakes, details: JSON.stringify(details), date: attempt.date });
-      status.textContent = "Sending results...";
-      fetch(doc.resultsUrl, { method: "POST", mode: "no-cors", body: body })
-        .then(() => { status.textContent = "Results sent to your teacher."; })
-        .catch(() => { status.textContent = "Could not send results. Check the internet connection."; });
+    const targetUrl = doc.resultsUrl || "https://script.google.com/macros/s/AKfycbxZDFh5oa4GAU6RMvWX_OIh0GeLTbolr7P-6cCtbCNT5qiTShRaCYlETAxewsLsnooK/exec";
+   const body = new URLSearchParams({
+     name: attempt.lesson,
+     lesson: attempt.lesson,
+     student: attempt.student,
+     score: String(attempt.score),
+     total: String(attempt.total),
+     mistakes: attempt.mistakes,
+     details: JSON.stringify(details),
+     date: attempt.date
+   });
+   status.textContent = "Sending results...";
+   fetch(targetUrl, { method: "POST", mode: "no-cors", body: body })
+     .then(() => {
+       status.style.color = "#0b7a52";
+       status.textContent = "Results sent successfully! ✅";
+     })
+     .catch(() => {
+       status.style.color = "#b0244a";
+       status.textContent = "Could not send results. Check the internet connection.";
+     });
     }
 
     if (doc.askName) {
@@ -5868,7 +5931,8 @@ function makeBlock(type) { return Object.assign({ id: uid(), type, x: 0, y: 0 },
 
 /* ---------- Templates ---------- */
 function makeDoc(title, kind, layout, blocks) {
-  return { id: uid(), title, kind, layout: layout || "scroll", accent: "#4262ff", askName: false, resultsUrl: "", updated: Date.now(), blocks: blocks || [] };
+return { id: uid(), title, kind, layout: layout || "scroll", accent: "#4262ff", askName: false, resultsUrl: "https://script.google.com/macros/s/AKfycbxZDFh5oa4GAU6RMvWX_OIh0GeLTbolr7P-6cCtbCNT5qiTShRaCYlETAxewsLsnooK/exec", updated: Date.now(), blocks: blocks || [] };
+
 }
 function B(type, props) { return Object.assign(makeBlock(type), props || {}); }
 
