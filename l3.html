@@ -406,6 +406,7 @@ textarea {
   height:100%;
   display:block;
   border:0;
+    image-rendering:-webkit-optimize-contrast;
 }
 
 .board-content > .pdf-detail {
@@ -731,6 +732,39 @@ textarea.text-editor::placeholder {
   border:1px solid #58739d;
   border-radius:999px;
   white-space:nowrap;
+}
+.page-controls { transition:transform .25s ease, bottom .25s ease; }
+.page-controls.minimized {
+  bottom:0;
+  transform:translate(-50%, 100%);
+}
+.page-controls-restore {
+  position:absolute;
+  z-index:8;
+  bottom:0;
+  left:50%;
+  transform:translate(-50%, 100%);
+  padding:3px 14px;
+  font-size:.75rem;
+  font-weight:800;
+  color:#e3edff;
+  background:#1b345ae6;
+  border:1px solid #7996c7;
+  border-bottom:0;
+  border-radius:11px 11px 0 0;
+  box-shadow:0 -4px 14px #0007;
+  opacity:0;
+  pointer-events:none;
+  transition:transform .25s ease, opacity .25s ease, background .15s;
+}
+.page-controls.minimized + .page-controls-restore {
+  opacity:.85;
+  pointer-events:auto;
+  transform:translate(-50%, 0);
+}
+.page-controls-restore:hover {
+  opacity:1;
+  background:#2b5290;
 }
 
 .board-hint {
@@ -1191,7 +1225,10 @@ Make the result colourful, modern, interesting, readable and responsive. Match t
       <div class="viewer-column">
         <div class="viewer-controls">
           <strong>Left</strong>
+ 
           <button class="btn primary" id="leftFileButton">Open file</button>
+<button class="btn" id="leftPasteButton" title="Paste image from clipboard">Paste</button>
+
           <input id="leftFile" class="hidden" type="file" accept=".pdf,.html,.htm,image/*">
           <input id="leftLink" class="field" placeholder="PDF, HTML or image URL"
             style="flex:1;min-width:140px">
@@ -1207,6 +1244,8 @@ Make the result colourful, modern, interesting, readable and responsive. Match t
         <div class="viewer-controls">
           <strong>Right</strong>
           <button class="btn primary" id="rightFileButton">Open file</button>
+<button class="btn" id="rightPasteButton" title="Paste image from clipboard">Paste</button>
+
           <input id="rightFile" class="hidden" type="file" accept=".pdf,.html,.htm,image/*">
           <input id="rightLink" class="field" placeholder="PDF, HTML or image URL"
             style="flex:1;min-width:140px">
@@ -1823,7 +1862,10 @@ function createBoard(host, id) {
   <button class="btn primary page-jump-btn" type="button" style="padding:5px 10px;">Go</button>
   <span class="page-label note"></span>
   <button class="btn" data-page-action="next">Next</button>
+  <button class="btn page-hide-btn" type="button" title="Свернуть панель страниц" style="padding:5px 9px;">▼</button>
 </div>
+<button class="page-controls-restore" type="button" title="Показать панель страниц">▲ Pages</button>
+
 
 
 
@@ -2872,10 +2914,8 @@ function createBoard(host, id) {
         releaseObjectUrl(src);
         board.currentObjectUrl = isObjectUrl ? src : null;
 
-        const ratio = Math.min(
-          1,
-          1800 / Math.max(image.naturalWidth, image.naturalHeight)
-        );
+            const ratio = 1;
+
 
         image.style.filter = board.imageFilter;
 
@@ -3010,6 +3050,11 @@ function createBoard(host, id) {
 
   host.querySelector('[data-page-action="next"]').onclick =
     () => board.changePdfPage(1);
+    const hidePagesBtn = host.querySelector(".page-hide-btn");
+const restorePagesBtn = host.querySelector(".page-controls-restore");
+if (hidePagesBtn) hidePagesBtn.onclick = () => board.pageControls.classList.add("minimized");
+if (restorePagesBtn) restorePagesBtn.onclick = () => board.pageControls.classList.remove("minimized");
+
 
   /* ---------- EXPORT ---------- */
 
@@ -3733,6 +3778,40 @@ async function openInCompare(board, source, statusElement) {
   { prefix: "left",  board: leftBoard },
   { prefix: "right", board: rightBoard }
 ].forEach(({ prefix, board }) => {
+      const statusEl = $("#" + prefix + "Status");
+
+  // 1. Кнопка Paste из буфера обмена
+  $("#" + prefix + "PasteButton").onclick = async () => {
+    try {
+      if (!navigator.clipboard?.read) throw new Error("Clipboard unavailable");
+      const entries = await navigator.clipboard.read();
+      for (const entry of entries) {
+        const type = entry.types.find(v => v.startsWith("image/"));
+        if (type) {
+          await openImageBlob(await entry.getType(type), board);
+          statusEl.textContent = "Pasted image";
+          return;
+        }
+      }
+      toast("No image in clipboard.");
+    } catch {
+      toast("Click the " + prefix + " side and press Ctrl+V.");
+    }
+  };
+
+  // 2. Перетаскивание файла (PDF, HTML или картинка) мышкой прямо в окно
+  board.host.addEventListener("dragover", e => e.preventDefault());
+  board.host.addEventListener("drop", e => {
+    e.preventDefault();
+    const file = e.dataTransfer?.files?.[0];
+    if (file) openInCompare(board, { file }, statusEl);
+  });
+
+  // 3. Запоминаем, в какое окно (левое или правое) ты кликнула последним для Ctrl+V
+  board.host.addEventListener("pointerdown", () => {
+    window._lastCompareSide = { board, statusEl };
+  });
+
   $("#" + prefix + "FileButton").onclick = () => {
     $("#" + prefix + "File").click();
   };
@@ -3771,6 +3850,20 @@ async function openInCompare(board, source, statusElement) {
     }
   };
 });
+document.addEventListener("paste", event => {
+  if (windows.compare.state !== "open") return;
+  if (["INPUT", "TEXTAREA"].includes(document.activeElement.tagName)) return;
+
+  const item = Array.from(event.clipboardData?.items || [])
+    .find(v => v.type.startsWith("image/"));
+  if (!item) return;
+
+  event.preventDefault();
+  const target = window._lastCompareSide || { board: leftBoard, statusEl: $("#leftStatus") };
+  openImageBlob(item.getAsFile(), target.board);
+  target.statusEl.textContent = "Pasted image";
+});
+
 /* ---------- SPLIT RESIZER FOR TWO-PAGE VIEWER ---------- */
 (() => {
   const container = $("#workspace-compare .two-columns");
