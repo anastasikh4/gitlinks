@@ -4766,6 +4766,18 @@ updateDock();
 .lb-col .lb-b{width:100%}
 .lb-group{flex:1;min-width:120px;border:2px solid #e1e5ee;border-radius:12px;padding:7px;background:#fafbfd;display:flex;flex-direction:column;gap:6px;min-height:90px}
 .lb-chip{padding:5px 9px;border-radius:8px;background:#d6f7e7;font-weight:700;font-size:14px}
+.lb-drag-pool{display:flex;flex-wrap:wrap;gap:10px;padding:10px;background:#f7f8fe;border:2px dashed #c3cadb;border-radius:14px;margin-bottom:14px;min-height:80px;justify-content:center}
+.lb-drag-item{padding:8px 12px;background:#fff;border:2px solid #d9def0;border-radius:12px;cursor:grab;font-weight:700;box-shadow:0 3px 8px #0001;transition:transform .15s;user-select:none;touch-action:none}
+
+.lb-drag-item:active{cursor:grabbing;transform:scale(1.05)}
+.lb-drag-item.sel{border-color:var(--lb-accent);box-shadow:0 0 0 3px #c9d2ff}
+.lb-drop-list{display:flex;flex-direction:column;gap:8px}
+.lb-drop-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 12px;border:2px solid #e1e5ee;border-radius:12px;background:#fafbfd}
+.lb-drop-slot{min-width:115px;min-height:56px;border:2px dashed #94a3b8;border-radius:10px;display:grid;place-items:center;padding:4px 8px;background:#fff;font-size:13px;color:#7a849c;transition:.2s}
+.lb-drop-slot.over{border-color:var(--lb-accent);background:#eef1ff}
+.lb-drop-slot.ok{border:2px solid #2fbf85;background:#d6f7e7;color:#0b5e40;font-weight:700}
+.lb-drop-slot.bad{border-color:#e0657f;background:#ffe1e7;animation:lbShake .35s}
+
 .lb-gap{font-size:18px;line-height:2.1}
 .lb-gap input,.lb-gap select{font:700 16px Inter,Arial,sans-serif;padding:4px 7px;margin:0 4px;border:2px solid #c3cadb;border-radius:8px;background:#fff}
 .lb-gap input{width:120px}
@@ -5224,36 +5236,115 @@ const MOVABLE = ["heading", "text", "image", "sticky", "shape", "dialogue", "qui
       }
     }
 
-    else if (b.type === "matching") {
+       else if (b.type === "matching") {
       const pairs = b.pairs || [];
-      const cols = h("div", "lb-cols");
-      const L = h("div", "lb-col"), R = h("div", "lb-col");
-      cols.append(L, R); body.appendChild(cols);
-      let pick = -1, count = 0;
-      const lefts = pairs.map((p, i) => {
-        const x = btn(p.left);
-        x.onclick = () => { if (st.solved || x.disabled) return; lefts.forEach(y => y.classList.remove("sel")); pick = i; x.classList.add("sel"); say("Now choose its pair on the right.", null); };
-        L.appendChild(x); return x;
-      });
-      shuffle(pairs.map((p, i) => ({ t: p.right, i }))).forEach(o => {
-        const x = btn(o.t);
-        x.onclick = () => {
-          if (st.solved || x.disabled) return;
-          if (pick < 0) { say("Choose an item on the left first.", null); return; }
-          if (o.i === pick) {
-            lefts[pick].classList.remove("sel"); lefts[pick].classList.add("ok"); lefts[pick].disabled = true;
-            x.classList.add("ok"); x.disabled = true; pick = -1; count++;
-            say("Correct!", true);
-            if (count === pairs.length) { say("All pairs matched!", true); done(); }
-          } else {
-            x.classList.add("bad"); setTimeout(() => x.classList.remove("bad"), 450);
-            say("Not a pair. Try again.", false);
-            miss((isImg(pairs[pick].left) ? "image" : pairs[pick].left) + " → " + (isImg(o.t) ? "image" : o.t));
+      const pool = h("div", "lb-drag-pool");
+      const list = h("div", "lb-drop-list");
+      body.append(h("div", "lb-muted", "Drag a picture/card to the matching phrase (or tap card, then slot):"), pool, list);
+
+      let selectedIdx = -1, count = 0;
+      const cards = {}, slots = [];
+
+      const handleDrop = (idx, targetIdx) => {
+        const slot = slots[targetIdx];
+        if (!slot || st.solved || slot.classList.contains("ok") || idx < 0) return;
+        if (idx === targetIdx) {
+          slot.textContent = "";
+          slot.appendChild(label(pairs[idx].left));
+          slot.classList.add("ok");
+          cards[idx].style.display = "none";
+          selectedIdx = -1;
+          count++;
+          say("Matched!", true);
+          if (count === pairs.length) {
+            pool.style.display = "none";
+            say("All pictures matched!", true);
+            done();
           }
-        };
-        R.appendChild(x);
+        } else {
+          slot.classList.add("bad");
+          setTimeout(() => slot.classList.remove("bad"), 450);
+          say("Not a match. Try again!", false);
+          miss((isImg(pairs[idx].left) ? "picture" : pairs[idx].left) + " → " + pairs[targetIdx].right);
+        }
+      };
+
+      shuffle(pairs.map((p, i) => ({ item: p.left, i }))).forEach(o => {
+        const card = h("div", "lb-drag-item");
+        card.appendChild(label(o.item));
+
+        card.addEventListener("pointerdown", e => {
+          if (st.solved || card.style.display === "none") return;
+          if (e.button !== 0 && e.pointerType === "mouse") return;
+          e.preventDefault();
+          e.stopPropagation();
+
+          const startX = e.clientX, startY = e.clientY;
+          let moved = false, ghost = null, lastOver = null;
+
+          const onMove = ev => {
+            if (!moved && Math.hypot(ev.clientX - startX, ev.clientY - startY) > 6) {
+              moved = true;
+              ghost = card.cloneNode(true);
+              ghost.style.cssText = "position:fixed;z-index:9999;pointer-events:none;opacity:0.9;transform:scale(1.06);box-shadow:0 10px 25px rgba(0,0,0,0.25);margin:0;";
+              document.body.appendChild(ghost);
+              card.style.opacity = "0.35";
+            }
+            if (moved && ghost) {
+              ghost.style.left = (ev.clientX - ghost.offsetWidth / 2) + "px";
+              ghost.style.top = (ev.clientY - ghost.offsetHeight / 2) + "px";
+              const under = document.elementFromPoint(ev.clientX, ev.clientY)?.closest(".lb-drop-slot");
+              if (lastOver && lastOver !== under) lastOver.classList.remove("over");
+              if (under) under.classList.add("over");
+              lastOver = under;
+            }
+          };
+
+          const onUp = ev => {
+            window.removeEventListener("pointermove", onMove);
+            window.removeEventListener("pointerup", onUp);
+            if (lastOver) lastOver.classList.remove("over");
+            if (ghost) ghost.remove();
+            card.style.opacity = "1";
+
+            if (moved) {
+              const under = document.elementFromPoint(ev.clientX, ev.clientY)?.closest(".lb-drop-slot");
+              if (under && under.dataset.idx != null) {
+                handleDrop(o.i, Number(under.dataset.idx));
+              }
+            } else {
+              // Обычный быстрый тап / клик (работает в два нажатия)
+              Object.values(cards).forEach(c => c.classList.remove("sel"));
+              selectedIdx = (selectedIdx === o.i) ? -1 : o.i;
+              if (selectedIdx >= 0) card.classList.add("sel");
+            }
+          };
+
+          window.addEventListener("pointermove", onMove);
+          window.addEventListener("pointerup", onUp);
+        });
+
+        cards[o.i] = card;
+        pool.appendChild(card);
+      });
+
+      pairs.forEach((p, targetIdx) => {
+        const row = h("div", "lb-drop-row");
+        const phrase = h("div", "");
+        phrase.style.fontWeight = "700";
+        phrase.appendChild(label(p.right));
+
+        const slot = h("div", "lb-drop-slot", "Drop here");
+        slot.dataset.idx = String(targetIdx);
+        slot.onclick = () => handleDrop(selectedIdx, targetIdx);
+
+        slots[targetIdx] = slot;
+        row.append(phrase, slot);
+        list.appendChild(row);
       });
     }
+
+
 
     else if (b.type === "ordering") {
       const items = (b.items || []).map((t, i) => ({ t, i }));
@@ -6270,7 +6361,7 @@ $("#zIn").onclick = () => zoom(1.2); $("#zOut").onclick = () => zoom(1 / 1.2); $
 
 function dragEl(n, b) {
   n.addEventListener("pointerdown", e => {
-      if (b.locked) return;
+
     if (e.target.classList.contains("rs") || (e.button !== 0 && e.pointerType === "mouse")) return;
     e.stopPropagation(); select(b.id);
     const g = { sx: e.clientX, sy: e.clientY, x: b.x || 0, y: b.y || 0 };
@@ -6282,7 +6373,7 @@ function dragEl(n, b) {
 }
 function resizeEl(rs, n, b, fixed) {
   rs.addEventListener("pointerdown", e => {
-       if (b.locked) return;
+
     e.stopPropagation(); e.preventDefault();
     const g = { sx: e.clientX, sy: e.clientY, w: b.w || n.offsetWidth, h: b.h || n.offsetHeight };
     rs.setPointerCapture(e.pointerId);
