@@ -866,12 +866,39 @@ Sunday
       // ================================================================
       // 2. ФИНАНСОВЫЙ ТРЕКЕР
       // ================================================================
-    let expenses = JSON.parse(localStorage.getItem('hubExpenses2026') || '[]');
-let expenseTotal = expenses.reduce((s, e) => s + (Number(e.sum) || 0), 0);
-let selectedNames = {};
-const saveExpenses = () => localStorage.setItem('hubExpenses2026', JSON.stringify(expenses));
+          // ================================================================
+      // 2. ФИНАНСОВЫЙ ТРЕКЕР
+      // ================================================================
+      const getWeekStamp = (d = new Date()) => {
+        const m = new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7));
+        return `${m.getFullYear()}-${String(m.getMonth() + 1).padStart(2, '0')}-${String(m.getDate()).padStart(2, '0')}`;
+      };
+      window.activeExpenseWeekKey = getWeekStamp();
+      let expensesByWeek = JSON.parse(localStorage.getItem('hubExpensesByWeek_v1') || 'null');
+      if (!expensesByWeek || typeof expensesByWeek !== 'object') {
+        const legacy = JSON.parse(localStorage.getItem('hubExpenses2026') || '[]');
+        expensesByWeek = legacy.length ? { [window.activeExpenseWeekKey]: legacy } : {};
+      }
+      let expenses = expensesByWeek[window.activeExpenseWeekKey] || [];
+      let expenseTotal = expenses.reduce((s, e) => s + (Number(e.sum) || 0), 0);
+      let selectedNames = {};
+
+      const saveExpenses = () => {
+        if (expenses.length) expensesByWeek[window.activeExpenseWeekKey] = expenses;
+        else delete expensesByWeek[window.activeExpenseWeekKey];
+        localStorage.setItem('hubExpensesByWeek_v1', JSON.stringify(expensesByWeek));
+      };
+
+      window.switchExpensesWeek = (weekKey) => {
+        window.activeExpenseWeekKey = weekKey;
+        expenses = expensesByWeek[weekKey] || [];
+        expenseTotal = expenses.reduce((s, e) => s + (Number(e.sum) || 0), 0);
+        if (typeof renderExpenses === 'function') renderExpenses();
+        if (typeof calc === 'function') calc();
+      };
 
       let calcExpression = '', calcMemory = 0, lastNet = 0, lastGross = 0;
+
       let finTab = 'tracker';
       let banksData = [];
 
@@ -2813,8 +2840,11 @@ renderCarousel();
     saveState();
   }
 
-  function loadWeekIntoDom(monday) {
+    function loadWeekIntoDom(monday) {
     activeMonday = getMonday(monday);
+    if (typeof window.switchExpensesWeek === 'function') {
+      window.switchExpensesWeek(dateKey(activeMonday));
+    }
     restoringDom = true;
     try {
       updateTrackerCalendarHeader(activeMonday);
@@ -2855,6 +2885,7 @@ renderCarousel();
     } finally { restoringDom = false; }
     triggerExistingCalc();
   }
+
 
   function calcDaysSlice(dates) {
     const out = {
