@@ -45,8 +45,9 @@
     .schedule-input{width:100%;border:1px solid rgba(255,255,255,0.1);border-radius:0.75rem;background:rgba(15,23,42,0.6);color:#f4f4f5;padding:0.6rem 0.8rem;font-size:0.875rem;outline:none;transition:all 0.2s}
     .schedule-input:focus{border-color:rgba(99,102,241,0.5);box-shadow:0 0 0 3px rgba(99,102,241,0.15)}
     .lesson-card{position:relative;border-radius:0.85rem;padding:0.75rem;border:1px solid;transition:all 0.2s}
-    .lesson-tools{position:absolute;right:0.5rem;top:0.5rem;display:none;gap:0.25rem}
-    .lesson-card:hover .lesson-tools{display:flex}
+       .lesson-tools{position:absolute;right:0.45rem;top:0.45rem;display:flex;gap:0.25rem;padding:0.2rem;border-radius:0.65rem;background:rgba(255,255,255,0.88);backdrop-filter:blur(6px);border:1px solid rgba(15,23,42,0.08);box-shadow:0 4px 12px rgba(15,23,42,0.08);opacity:0;transform:translateY(-2px);pointer-events:none;transition:all 0.16s ease}
+    .lesson-card:hover .lesson-tools{opacity:1;transform:translateY(0);pointer-events:auto}
+
     #scheduleCapture{background:#ffffff;border-radius:1.5rem;padding:1.5rem;color:#0f172a}
 
     /* Стили для Колеса */
@@ -56,6 +57,10 @@
 
     details > summary { list-style: none; cursor: pointer; }
     details > summary::-webkit-details-marker { display: none; }
+    .task-item { position: relative; }
+.extra-edit-btn { opacity: 0; transition: opacity 0.15s ease; }
+.task-item:hover .extra-edit-btn { opacity: 1; }
+
   </style>
 </head>
 <body class="min-h-screen overflow-x-hidden bg-[#04060a] text-zinc-200 selection:bg-emerald-500/30">
@@ -226,9 +231,27 @@
     <section id="sitePage2" class="site-page hidden" aria-label="Финансовый трекер 2026">
       <div class="mb-4 rounded-2xl border border-white/10 bg-[#070a12]/90 p-2">
         <div class="flex flex-wrap items-center gap-2">
-          <button id="calBtn" type="button" class="focus-ring rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs font-semibold text-zinc-300 hover:bg-white/10">📅 Неделя</button>
-          <button type="button" class="fin-nav focus-ring flex-1 rounded-xl px-3 py-2 text-xs font-semibold sm:flex-none" data-fin="tracker">📊 Доходы и расходы</button>
-          <button type="button" class="fin-nav focus-ring flex-1 rounded-xl px-3 py-2 text-xs font-semibold sm:flex-none" data-fin="notes">📝 Заметки / Планы</button>
+          <button id="calBtn" type="button" class="focus-ring rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs font-semibold text-zinc-300 hover:bg-white/10"><svg class="inline-block mr-1.5 -mt-0.5 text-zinc-400" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>Неделя
+</button>
+          <button type="button" class="fin-nav focus-ring flex-1 rounded-xl px-3 py-2 text-xs font-semibold sm:flex-none" data-fin="tracker"><svg class="inline-block mr-1.5 -mt-0.5 text-emerald-400" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 20V10M12 20V4M6 20v-6"/></svg>Доходы и расходы
+</button>
+          <button type="button" class="fin-nav focus-ring flex-1 rounded-xl px-3 py-2 text-xs font-semibold sm:flex-none" data-fin="notes">Учёт занятий</button>
+<a href="https://anastasikh4.github.io/gitlinks/l3" target="_blank" rel="noopener noreferrer" class="focus-ring inline-flex items-center justify-center gap-1.5 rounded-xl border border-indigo-400/30 bg-indigo-500/15 px-3 py-2 text-xs font-semibold text-indigo-200 transition hover:bg-indigo-500/25">
+  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+  Lesson Board
+</a>
+<div class="ml-auto flex items-center gap-1.5">
+  <button type="button" onclick="exportAllBackup()" class="focus-ring inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs font-semibold text-zinc-300 transition hover:bg-white/10" title="Скачать резервную копию всех данных">
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+    Бэкап
+  </button>
+  <button type="button" onclick="document.getElementById('backupFileInput').click()" class="focus-ring inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs font-semibold text-zinc-300 transition hover:bg-white/10" title="Восстановить из файла">
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+    Загрузить
+  </button>
+  <input id="backupFileInput" type="file" accept=".json" class="hidden" onchange="importAllBackup(this)">
+</div>
+
         </div>
         <div id="calendarPanel" class="mt-2 rounded-xl border border-white/10 bg-black/40 p-2">
           <div id="calendarDays" class="grid grid-cols-7 gap-1"></div>
@@ -284,8 +307,10 @@
             <h2 class="mb-3 text-sm font-semibold text-white">Калькулятор</h2>
             <div id="calcDisplay" class="mb-3 min-h-[52px] rounded-xl border border-white/10 bg-black/40 px-3 py-3 text-right font-mono text-lg text-emerald-200">0</div>
             <div class="mb-3 grid grid-cols-2 gap-2">
-              <button type="button" id="insIncome" class="rounded-xl bg-emerald-500/15 px-2 py-2 text-[11px] font-semibold text-emerald-200">📥 Доход</button>
-              <button type="button" id="insExp" class="rounded-xl bg-amber-500/15 px-2 py-2 text-[11px] font-semibold text-amber-200">📥 Расходы</button>
+              <button type="button" id="insIncome" class="rounded-xl bg-emerald-500/15 px-2 py-2 text-[11px] font-semibold text-emerald-200"><svg class="inline-block mr-1 -mt-0.5" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 19V5M5 12l7-7 7 7"/></svg>Доход
+</button>
+              <button type="button" id="insExp" class="rounded-xl bg-amber-500/15 px-2 py-2 text-[11px] font-semibold text-amber-200"><svg class="inline-block mr-1 -mt-0.5" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M19 12l-7 7-7-7"/></svg>Расходы
+</button>
             </div>
             <div class="mb-2 grid grid-cols-4 gap-1.5 text-[11px]">
               <button type="button" class="calc-btn" data-mem="mc">MC</button>
@@ -401,22 +426,29 @@
         </section>
       </div>
 
-      <div id="finNotes" class="fin-page">
-        <div class="overflow-hidden rounded-[1.8rem] border border-white/10 bg-[#080b12]/90">
-          <div class="flex flex-wrap items-center justify-between gap-3 border-b border-white/[.07] px-5 py-4">
-            <div>
-              <p class="text-[10px] font-semibold uppercase tracking-[.2em] text-emerald-300">Заметки и планы</p>
-              <p id="notesStatus" class="mt-1 text-[11px] text-zinc-500">📌 Сохраняется автоматически</p>
-            </div>
-            <div class="flex gap-2">
-              <button id="saveNotes" type="button" class="rounded-xl bg-emerald-500/20 px-3 py-2 text-xs font-semibold text-emerald-200">Сохранить</button>
-              <button id="copyNotes" type="button" class="rounded-xl border border-white/10 px-3 py-2 text-xs font-semibold text-zinc-300">Копировать</button>
-              <button id="clearNotes" type="button" class="rounded-xl border border-rose-400/20 px-3 py-2 text-xs font-semibold text-rose-300">Очистить</button>
-            </div>
-          </div>
-          <textarea id="userNotes" class="min-h-[560px] w-full resize-y bg-transparent px-5 py-5 text-[15px] leading-7 text-zinc-200 outline-none" placeholder="Планы на неделю, долги, идеи уроков, напоминания..."></textarea>
-        </div>
+   <div id="finNotes" class="fin-page">
+  <div class="overflow-hidden rounded-[1.8rem] border border-white/10 bg-[#080b12]/90 p-5">
+    <div class="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-white/[.07] pb-4">
+      <div>
+        <p class="text-[10px] font-semibold uppercase tracking-[.2em] text-emerald-300">Трекер абонементов</p>
+        <p class="mt-1 text-xs text-zinc-400">Осталось по всем пакетам: <b id="hubLessonsCounterTotal" class="text-emerald-300">0</b> ур.</p>
       </div>
+    </div>
+
+    <!-- Форма добавления абонемента -->
+    <div class="mb-5 grid gap-2 sm:grid-cols-[1fr_130px_130px_auto]">
+      <input id="subNameInput" class="fin-input" placeholder="Имя ученика (например: Лиза)">
+      <input id="subTotalInput" type="number" min="1" value="8" class="fin-input" placeholder="Занятий в пакете">
+      <input id="subPriceInput" type="number" min="0" step="500" class="fin-input" placeholder="Цена пакета, ₽">
+      <button type="button" onclick="addSubscription()" class="rounded-xl bg-emerald-500/20 px-4 py-2 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/30 transition">+ Абонемент</button>
+    </div>
+
+    <!-- Карточки абонементов -->
+    <div id="counterStudentsList" class="grid gap-3 sm:grid-cols-2"></div>
+  </div>
+</div>
+
+
     </section>
 
     <!-- Страница 3: филворд, змейка, кроссворд (Canvas versions) -->
@@ -471,21 +503,33 @@
     <!-- Страница 4: Расписание занятий -->
     <section id="sitePage4" class="site-page hidden" aria-label="Расписание занятий репетитора">
       <div class="mx-auto max-w-7xl">
-        <div class="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-4">
-          <div>
-            <h2 class="text-2xl font-black text-white">📅 Моё расписание занятий</h2>
-            <p class="text-sm text-zinc-400">Вставьте расписание текстом, сохраните и скачайте в нужном формате.</p>
+               <div class="mb-6 space-y-3 border-b border-white/10 pb-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-2xl font-black text-white">Моё расписание занятий</h2>
+              <p class="text-sm text-zinc-400">Вставьте расписание текстом, сохраните и скачайте в нужном формате.</p>
+            </div>
+            <button type="button" onclick="openAddLesson()" class="rounded-xl bg-indigo-600 px-5 py-2.5 text-xs font-bold text-white shadow-lg shadow-indigo-600/20 hover:bg-indigo-500 transition">+ Добавить урок</button>
           </div>
-          <div class="flex flex-wrap gap-2">
-            <button id="schedulePng" type="button" class="flex items-center gap-2 rounded-xl border border-white/10 bg-indigo-500/10 px-4 py-2 text-xs font-bold text-indigo-300 transition hover:bg-indigo-500/20">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
-                Скачать картинку
+
+          <div class="flex flex-wrap items-center gap-2 rounded-2xl border border-white/10 bg-[#090d16]/70 p-2">
+            <button id="schedulePng" type="button" class="flex items-center gap-1.5 rounded-xl border border-indigo-400/25 bg-indigo-500/10 px-3.5 py-2 text-xs font-bold text-indigo-300 transition hover:bg-indigo-500/20">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+              Скачать картинку
             </button>
-            <button id="scheduleTxt" type="button" class="rounded-xl bg-white/10 px-4 py-2 text-xs font-bold text-zinc-200 hover:bg-white/15 transition">📝 Скачать заметку</button>
-            <button id="scheduleIcs" type="button" class="rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-xs font-bold text-zinc-300 hover:bg-white/10 transition">📅 Календарь (.ics)</button>
-            <button id="schedulePrint" type="button" class="rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-xs font-bold text-zinc-300 hover:bg-white/10 transition">🖨 Печать / PDF</button>
+            <button id="scheduleTxt" type="button" class="rounded-xl border border-white/10 bg-white/5 px-3.5 py-2 text-xs font-bold text-zinc-200 hover:bg-white/10 transition">
+              <svg class="inline-block mr-1.5 -mt-0.5 text-zinc-400" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8"/></svg>Скачать текст
+            </button>
+            <button id="scheduleIcs" type="button" class="rounded-xl border border-white/10 bg-white/5 px-3.5 py-2 text-xs font-bold text-zinc-300 hover:bg-white/10 transition">
+              <svg class="inline-block mr-1.5 -mt-0.5 text-zinc-400" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>Календарь (.ics)
+            </button>
+            <button id="schedulePrint" type="button" class="rounded-xl border border-white/10 bg-white/5 px-3.5 py-2 text-xs font-bold text-zinc-300 hover:bg-white/10 transition">
+              <svg class="inline-block mr-1.5 -mt-0.5 text-zinc-400" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>Печать / PDF
+            </button>
+            <button id="syncScheduleToFinance" type="button" class="ml-auto rounded-xl border border-emerald-400/30 bg-emerald-500/15 px-4 py-2 text-xs font-bold text-emerald-200 hover:bg-emerald-500/25 transition">В финансы</button>
           </div>
         </div>
+
 
         <div class="grid gap-8 lg:grid-cols-[330px_minmax(0,1fr)]">
           <!-- Левая колонка: ввод текста -->
@@ -543,7 +587,8 @@ Sunday
               </div>
 
               <div class="flex gap-2 pt-2">
-                <button type="button" id="parseScheduleBtn" class="flex-1 rounded-xl bg-indigo-600 py-2.5 text-xs font-bold text-white hover:bg-indigo-500 active:scale-95 transition">📥 Загрузить расписание</button>
+                <button type="button" id="parseScheduleBtn" class="flex-1 rounded-xl bg-indigo-600 py-2.5 text-xs font-bold text-white hover:bg-indigo-500 active:scale-95 transition"><svg class="inline-block mr-1.5 -mt-0.5" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>Загрузить расписание
+</button>
               </div>
             </div>
 
@@ -557,6 +602,42 @@ Sunday
                 <input id="scheduleSubtitle" class="schedule-input" placeholder="Например: 12–18 мая, Иван">
               </div>
               <button id="clearSchedule" class="w-full rounded-xl border border-rose-500/20 bg-rose-500/10 py-2 text-xs font-bold text-rose-300 hover:bg-rose-500/20 transition">Очистить всё расписание</button>
+              <div class="space-y-2.5 border-t border-white/10 pt-4">
+  <div class="flex items-center justify-between gap-2">
+    <span class="text-xs font-bold text-white">Быстрые сообщения</span>
+    <input id="msgStudentName" class="schedule-input !w-36 !py-1 text-xs" placeholder="Имя (опц.)">
+  </div>
+  <div class="grid gap-1.5 max-h-[260px] overflow-y-auto pr-1 scroll">
+    <button type="button" onclick="copyQuickMsg('egor_hw')" class="flex items-center justify-between rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-left text-xs font-semibold text-zinc-200 hover:bg-white/10 transition">
+      <span>Егор: ДЗ по 3 фото</span><span class="text-[10px] text-emerald-300">Копировать</span>
+    </button>
+    <button type="button" onclick="copyQuickMsg('prog_opt')" class="flex items-center justify-between rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-left text-xs font-semibold text-zinc-200 hover:bg-white/10 transition">
+      <span>Задания из программы (по желанию)</span><span class="text-[10px] text-emerald-300">Копировать</span>
+    </button>
+    <button type="button" onclick="copyQuickMsg('ksy_hw')" class="flex items-center justify-between rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-left text-xs font-semibold text-zinc-200 hover:bg-white/10 transition">
+      <span>Ксюша: задания (если будет время)</span><span class="text-[10px] text-emerald-300">Копировать</span>
+    </button>
+    <button type="button" onclick="copyQuickMsg('extra_opt')" class="flex items-center justify-between rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-left text-xs font-semibold text-zinc-200 hover:bg-white/10 transition">
+      <span>Доп. задания по желанию</span><span class="text-[10px] text-emerald-300">Копировать</span>
+    </button>
+    <button type="button" onclick="copyQuickMsg('ksy_irreg')" class="flex items-center justify-between rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-left text-xs font-semibold text-zinc-200 hover:bg-white/10 transition">
+      <span>Ксюша: неправильные глаголы</span><span class="text-[10px] text-emerald-300">Копировать</span>
+    </button>
+    <button type="button" onclick="copyQuickMsg('pay_2')" class="flex items-center justify-between rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-left text-xs font-semibold text-zinc-200 hover:bg-white/10 transition">
+      <span>Уточнить оплату за 2 занятия</span><span class="text-[10px] text-amber-300">Копировать</span>
+    </button>
+    <button type="button" onclick="copyQuickMsg('pay_left2')" class="flex items-center justify-between rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-left text-xs font-semibold text-zinc-200 hover:bg-white/10 transition">
+      <span>Сверка: остаётся за 2 занятия</span><span class="text-[10px] text-amber-300">Копировать</span>
+    </button>
+    <button type="button" onclick="copyQuickMsg('late_sonya')" class="flex items-center justify-between rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-left text-xs font-semibold text-zinc-200 hover:bg-white/10 transition">
+      <span>Опоздание (Соня / ученик)</span><span class="text-[10px] text-rose-300">Копировать</span>
+    </button>
+    <button type="button" onclick="copyQuickMsg('new_cycle')" class="flex items-center justify-between rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-left text-xs font-semibold text-zinc-200 hover:bg-white/10 transition">
+      <span>Иван / Соня: новый цикл 10 занятий</span><span class="text-[10px] text-indigo-300">Копировать</span>
+    </button>
+  </div>
+</div>
+
             </div>
           </section>
 
@@ -588,6 +669,65 @@ Sunday
   </main>
 
   <div id="toast" class="pointer-events-none fixed bottom-6 left-1/2 z-50 -translate-x-1/2 translate-y-3 rounded-full border border-white/10 bg-zinc-900 px-5 py-2.5 text-xs font-semibold text-white opacity-0 shadow-2xl transition-all" role="status" aria-live="polite"></div>
+  <!-- Модальное окно редактирования урока -->
+  <div id="editLessonModal" class="fixed inset-0 z-[100] hidden items-center justify-center bg-black/80 p-4 backdrop-blur-md">
+    <div class="w-full max-w-md rounded-2xl border border-white/10 bg-[#0b0f19] p-6 text-zinc-200 shadow-2xl">
+      <div class="mb-4 flex items-center justify-between border-b border-white/10 pb-3">
+        <h3 class="text-base font-bold text-white">Редактировать занятие</h3>
+        <button type="button" onclick="closeEditLesson()" class="rounded-lg bg-white/5 p-1.5 text-zinc-400 hover:bg-white/10 hover:text-white">✕</button>
+      </div>
+      <div class="space-y-3 text-xs">
+        <div>
+          <label class="mb-1 block font-semibold text-zinc-400">Ученик / предмет</label>
+          <input id="edSubj" class="schedule-input">
+        </div>
+        <div class="grid grid-cols-3 gap-2">
+          <div>
+            <label class="mb-1 block font-semibold text-zinc-400">День</label>
+            <select id="edDay" class="schedule-input">
+              <option value="0">Пн</option>
+              <option value="1">Вт</option>
+              <option value="2">Ср</option>
+              <option value="3">Чт</option>
+              <option value="4">Пт</option>
+              <option value="5">Сб</option>
+              <option value="6">Вс</option>
+            </select>
+          </div>
+          <div>
+            <label class="mb-1 block font-semibold text-zinc-400">Начало</label>
+            <input id="edStart" type="time" class="schedule-input">
+          </div>
+          <div>
+            <label class="mb-1 block font-semibold text-zinc-400">Конец</label>
+            <input id="edEnd" type="time" class="schedule-input">
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="mb-1 block font-semibold text-zinc-400">Платформа</label>
+            <input id="edPlace" class="schedule-input" placeholder="Zoom, Яндекс...">
+          </div>
+          <div>
+            <label class="mb-1 block font-semibold text-zinc-400">Цена (₽)</label>
+            <input id="edPrice" type="number" min="0" class="schedule-input">
+          </div>
+        </div>
+        <div>
+          <label class="mb-1 block font-semibold text-zinc-400">Заметка</label>
+          <input id="edNote" class="schedule-input" placeholder="Тема урока, домашка...">
+        </div>
+        <div>
+          <label class="mb-1 block font-semibold text-zinc-400">Ссылка на доску ученика</label>
+          <input id="edBoard" class="schedule-input" placeholder="https://...">
+        </div>
+      </div>
+      <div class="mt-5 flex justify-end gap-2">
+        <button type="button" onclick="closeEditLesson()" class="rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-xs font-semibold text-zinc-300 hover:bg-white/10">Отмена</button>
+        <button type="button" onclick="saveEditLesson()" class="rounded-xl bg-indigo-600 px-5 py-2 text-xs font-bold text-white hover:bg-indigo-500">Сохранить</button>
+      </div>
+    </div>
+  </div>
 
   <!-- Модальное окно для картинок -->
   <div id="imageModal" class="fixed inset-0 z-[100] hidden bg-black/80 p-4 flex flex-col items-center justify-center backdrop-blur-md transition-opacity">
@@ -726,7 +866,11 @@ Sunday
       // ================================================================
       // 2. ФИНАНСОВЫЙ ТРЕКЕР
       // ================================================================
-      let expenseTotal = 0, expenses = [], selectedNames = {};
+    let expenses = JSON.parse(localStorage.getItem('hubExpenses2026') || '[]');
+let expenseTotal = expenses.reduce((s, e) => s + (Number(e.sum) || 0), 0);
+let selectedNames = {};
+const saveExpenses = () => localStorage.setItem('hubExpenses2026', JSON.stringify(expenses));
+
       let calcExpression = '', calcMemory = 0, lastNet = 0, lastGross = 0;
       let finTab = 'tracker';
       let banksData = [];
@@ -1045,17 +1189,65 @@ Sunday
         </div>`;
       }
 
+      let extraItemsData = JSON.parse(localStorage.getItem('hubExtraItems_v1') || 'null') || EXTRA.map(x => ({ ...x }));
+
+      function renderExtraList() {
+        localStorage.setItem('hubExtraItems_v1', JSON.stringify(extraItemsData));
+        $('extraList').innerHTML = extraItemsData.map((t, i) => {
+          const tax = Math.round(t.price * TAX);
+          return `<label class="task-item group">
+            <span class="flex items-center gap-2 min-w-0">
+              <input type="checkbox" data-price="${t.price}" data-name="${escHtml(t.name)}" data-id="x${i}">
+              <span class="truncate text-sm">${escHtml(t.name)}</span>
+            </span>
+            <span class="flex items-center gap-2 shrink-0 text-right">
+              <span>
+                <span class="text-sm font-semibold text-white">${money(t.price)}</span>
+                <span class="ml-2 text-[10px] text-rose-300">налог ${money(tax)}</span>
+              </span>
+              <button type="button" onclick="editExtraItem(event, ${i})" class="extra-edit-btn rounded-lg border border-white/10 bg-white/5 p-1.5 text-zinc-300 hover:bg-white/15 hover:text-white" title="Редактировать">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+              </button>
+            </span>
+          </label>`;
+        }).join('');
+      }
+
+      window.editExtraItem = (e, idx) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const item = extraItemsData[idx];
+        const newName = prompt('Новое имя ученика / пакета:', item.name);
+        if (newName === null) return;
+        const newPrice = prompt('Новая сумма (₽):', item.price);
+        if (newPrice === null) return;
+
+        item.name = newName.trim() || item.name;
+        item.price = Math.max(0, num(newPrice));
+        renderExtraList();
+        calc();
+        notify('Пакет обновлён');
+      };
+
       function renderDays(){
-        const DAILY_NORMA = [4100, 2800, 3800, 2900, 4900, 1100, 1000];
+        const savedSched = JSON.parse(localStorage.getItem('hubFinanceSchedule_v1') || 'null');
+        const savedNorma = JSON.parse(localStorage.getItem('hubFinanceNorma_v1') || 'null');
+        const activeSched = Array.isArray(savedSched) && savedSched.length === 7 ? savedSched : SCHEDULE;
+      
+const DAILY_NORMA = Array.isArray(savedNorma) && savedNorma.length === 7 ? savedNorma : new Array(4100, 2800, 3800, 2900, 4900, 1100, 1000);
+
+
+
         $('daysGrid').innerHTML = DAYS_RU.map((day,i)=>`
           <article class="day-card rounded-2xl border border-white/10 bg-white/[.035] p-4" data-day="${i}" id="day-${i}">
             <div class="mb-3 flex items-baseline justify-between"><h3 class="text-sm font-semibold text-white">${day}</h3><span class="cal-date text-[11px] text-zinc-500" data-idx="${i}"></span></div>
-            <div class="tasks">${SCHEDULE[i].length?SCHEDULE[i].map((t,j)=>taskRow(t,'d'+i+'-'+j)).join(''):'<p class="text-xs text-zinc-500">Свободный день — добавьте занятие ниже.</p>'}</div>
+            <div class="tasks">${activeSched[i].length?activeSched[i].map((t,j)=>taskRow(t,'d'+i+'-'+j)).join(''):'<p class="text-xs text-zinc-500">Свободный день — добавьте занятие ниже.</p>'}</div>
             <div class="day-earned mt-3 text-right text-xs font-bold text-emerald-300">Итого за день: 0 ₽</div>
             ${payBlock(DAILY_NORMA[i])}
           </article>`).join('');
-        $('extraList').innerHTML = EXTRA.map((t,i)=>taskRow(t,'x'+i)).join('');
+        renderExtraList();
       }
+
 
       function bankCard(bank, idx){
         return `<article class="bank-card rounded-xl border border-white/10 bg-black/10 p-3" data-bank-id="${escHtml(bank.id)}">
@@ -1195,7 +1387,8 @@ Sunday
             syncExpenseToWheel(name, sum);
 
             cat.querySelector('.exp-sum').value='';
-            renderExpenses(); calc();
+            saveExpenses(); renderExpenses(); calc();
+
           }
         });
       });
@@ -1208,7 +1401,7 @@ Sunday
         desyncExpenseFromWheel(removed.name, removed.sum);
 
         expenses.splice(i,1);
-        renderExpenses(); calc();
+       saveExpenses(); renderExpenses(); calc();
       });
 
       function generateReport(){
@@ -1380,16 +1573,206 @@ Sunday
       }
       document.querySelectorAll('.fin-nav').forEach(b=>b.onclick=()=>openFin(b.dataset.fin));
 
-      const notes=$('userNotes'), status=$('notesStatus');
-      let ns;
-      function setStatus(t){ status.textContent=t; clearTimeout(ns); ns=setTimeout(()=>status.textContent='📌 Сохраняется автоматически', 1600); }
-      notes.value='';
-      notes.addEventListener('input',()=>{ setStatus('✅ Сохранено'); });
-      $('saveNotes').onclick=()=>{ setStatus('✅ Сохранено'); };
-      $('copyNotes').onclick=()=>{ copy(notes.value); setStatus('📋 Скопировано!'); };
-      $('clearNotes').onclick=()=>{ if(!confirm('Очистить заметки?')) return; notes.value=''; setStatus('🗑️ Очищено'); };
+let subscriptions = JSON.parse(localStorage.getItem('hubSubscriptions_v1') || 'null');
 
-      renderDays(); loadBanks(); renderBanks(); saveBanks(); initCalendar(); calc(); openFin(finTab==='notes'?'notes':'tracker');
+if (!Array.isArray(subscriptions) || !subscriptions.length) {
+  const DEFAULT_SUB_COUNTS = { 'Лиза': 8, 'Ксюша': 8, 'Соня': 8, 'Егор': 8 };
+  subscriptions = EXTRA.map(item => ({
+    name: item.name,
+    total: DEFAULT_SUB_COUNTS[item.name] || 8,
+    left: DEFAULT_SUB_COUNTS[item.name] || 8,
+    price: Number(item.price) || 0
+  }));
+  localStorage.setItem('hubSubscriptions_v1', JSON.stringify(subscriptions));
+}
+
+function renderSubscriptions() {
+  localStorage.setItem('hubSubscriptions_v1', JSON.stringify(subscriptions));
+  const box = $('counterStudentsList');
+  if (!box) return;
+
+  let totalLeft = 0;
+  box.innerHTML = subscriptions.map((sub, i) => {
+    totalLeft += sub.left;
+    const pct = sub.total > 0 ? Math.round((sub.left / sub.total) * 100) : 0;
+    const isOut = sub.left === 0;
+    const isLow = sub.left === 1;
+
+    const borderCls = isOut
+      ? 'border-rose-500/40 bg-rose-500/[.06]'
+      : isLow
+        ? 'border-amber-400/40 bg-amber-400/[.05]'
+        : 'border-white/10 bg-white/[.03]';
+
+    const barColor = isOut ? 'bg-rose-500' : isLow ? 'bg-amber-400' : 'bg-emerald-400';
+    const badgeText = isOut
+      ? '<span class="rounded-full bg-rose-500/20 px-2 py-0.5 text-[10px] font-bold text-rose-300">Пора продлить</span>'
+      : isLow
+        ? '<span class="rounded-full bg-amber-400/20 px-2 py-0.5 text-[10px] font-bold text-amber-200">Остался 1 урок</span>'
+        : '';
+
+    return `<div class="rounded-2xl border ${borderCls} p-4 transition">
+      <div class="flex items-start justify-between gap-2">
+        <div class="min-w-0 flex-1">
+          <div class="flex items-center gap-2">
+            <input type="text" value="${escHtml(sub.name)}" onchange="editSubField(${i}, 'name', this.value)" class="w-32 bg-transparent text-base font-bold text-white outline-none border-b border-transparent focus:border-indigo-400">
+            ${badgeText}
+          </div>
+          <div class="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-zinc-400">
+            <span>Пакет:</span>
+            <input type="number" min="1" value="${sub.total}" onchange="editSubField(${i}, 'total', this.value)" class="w-14 rounded-lg border border-white/10 bg-black/40 px-2 py-0.5 text-center font-bold text-zinc-200 outline-none">
+            <span>ур. ·</span>
+            <input type="number" min="0" step="500" value="${sub.price}" onchange="editSubField(${i}, 'price', this.value)" class="w-20 rounded-lg border border-white/10 bg-black/40 px-2 py-0.5 text-right font-bold text-emerald-300 outline-none">
+            <span>₽</span>
+          </div>
+        </div>
+        <button type="button" onclick="delSub(${i})" class="text-xs text-zinc-500 hover:text-rose-300" title="Удалить">✕</button>
+      </div>
+
+      <div class="mt-3 flex items-center justify-between text-xs">
+        <span class="text-zinc-400">Осталось занятий:</span>
+        <span class="text-sm font-black ${isOut ? 'text-rose-300' : 'text-emerald-300'}">${sub.left} из ${sub.total}</span>
+      </div>
+
+      <div class="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-white/10">
+        <div class="h-full ${barColor} transition-all" style="width:${pct}%"></div>
+      </div>
+
+      <div class="mt-3.5 flex items-center gap-2">
+        <button type="button" onclick="stepSub(${i}, -1)" class="flex-1 rounded-xl bg-indigo-500/20 py-2 text-xs font-bold text-indigo-200 hover:bg-indigo-500/30 transition">−1 урок (проведён)</button>
+        <button type="button" onclick="stepSub(${i}, 1)" class="rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs font-bold text-zinc-300 hover:bg-white/10" title="Вернуть занятие">+1</button>
+        <button type="button" onclick="renewSub(${i})" class="rounded-xl border border-emerald-400/25 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/20" title="Продлить на ${sub.total} ур.">Продлить</button>
+      </div>
+    </div>`;
+  }).join('');
+
+  if ($('hubLessonsCounterTotal')) $('hubLessonsCounterTotal').textContent = totalLeft;
+}
+
+window.editSubField = (i, field, val) => {
+  if (field === 'name') {
+    subscriptions[i].name = val.trim() || 'Ученик';
+  } else if (field === 'total') {
+    const newTotal = Math.max(1, num(val) || 1);
+    subscriptions[i].total = newTotal;
+    subscriptions[i].left = Math.min(subscriptions[i].left, newTotal);
+  } else if (field === 'price') {
+    subscriptions[i].price = Math.max(0, num(val));
+  }
+  renderSubscriptions();
+};
+
+window.addSubscription = () => {
+  const name = $('subNameInput').value.trim();
+  const total = Math.max(1, num($('subTotalInput').value) || 8);
+  const price = Math.max(0, num($('subPriceInput').value));
+  if (!name) { notify('Введите имя ученика'); return; }
+  subscriptions.push({ name, total, left: total, price });
+  $('subNameInput').value = '';
+  $('subPriceInput').value = '';
+  renderSubscriptions();
+  notify('Абонемент добавлен');
+};
+
+window.stepSub = (i, delta) => {
+  const sub = subscriptions[i];
+  sub.left = Math.min(sub.total, Math.max(0, sub.left + delta));
+  renderSubscriptions();
+};
+
+window.renewSub = (i) => {
+  const sub = subscriptions[i];
+  if (!confirm(`Продлить абонемент «${sub.name}» на ${sub.total} зан.?`)) return;
+  sub.left = sub.total;
+  renderSubscriptions();
+  notify('Абонемент продлён');
+};
+
+window.delSub = (i) => {
+  if (!confirm('Удалить абонемент?')) return;
+  subscriptions.splice(i, 1);
+  renderSubscriptions();
+};
+
+renderSubscriptions();
+
+const SUB_ALIASES = {
+  'liza': 'лиза',
+  'ksy': 'ксюша',
+  'sonya': 'соня',
+  'egor': 'егор'
+};
+
+$('daysGrid').addEventListener('change', e => {
+  if (!e.isTrusted || !e.target.matches('.task-item input[type="checkbox"]')) return;
+  const rawName = (e.target.dataset.name || '').trim().toLowerCase();
+  const mappedName = SUB_ALIASES[rawName] || rawName;
+  const idx = subscriptions.findIndex(s => s.name.trim().toLowerCase() === mappedName);
+  if (idx === -1) return;
+
+  const delta = e.target.checked ? -1 : 1;
+  stepSub(idx, delta);
+  const sub = subscriptions[idx];
+  notify(`${sub.name}: осталось ${sub.left} из ${sub.total} ур.`);
+});
+$('extraList').addEventListener('change', e => {
+  if (!e.isTrusted || !e.target.matches('.task-item input[type="checkbox"]')) return;
+  const rawName = (e.target.dataset.name || '').trim().toLowerCase();
+  const mappedName = SUB_ALIASES[rawName] || rawName;
+  const idx = subscriptions.findIndex(s => s.name.trim().toLowerCase() === mappedName);
+  if (idx === -1) return;
+
+  const sub = subscriptions[idx];
+  if (e.target.checked) {
+    sub.prevLeft = sub.left;
+    sub.left = sub.total;
+    renderSubscriptions();
+    notify(`Абонемент «${sub.name}» продлён (${sub.total} из ${sub.total} ур.)`);
+  } else if (typeof sub.prevLeft === 'number') {
+    sub.left = sub.prevLeft;
+    delete sub.prevLeft;
+    renderSubscriptions();
+    notify(`Продление «${sub.name}» отменено (осталось ${sub.left} ур.)`);
+  }
+});
+
+// 2. И вставляем новый код ниже:
+window.exportAllBackup = () => {
+  const dump = {};
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    dump[k] = localStorage.getItem(k);
+  }
+  const blob = new Blob([JSON.stringify(dump, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `tutor_hub_backup_${new Date().toISOString().slice(0, 10)}.json`;
+  a.click();
+  notify('Резервная копия скачана');
+};
+
+window.importAllBackup = (input) => {
+  const file = input.files?.[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const data = JSON.parse(reader.result);
+      if (!data || typeof data !== 'object') throw 0;
+      Object.entries(data).forEach(([k, v]) => {
+        if (typeof v === 'string') localStorage.setItem(k, v);
+      });
+      notify('Данные восстановлены! Обновляем...');
+      setTimeout(() => location.reload(), 800);
+    } catch {
+      notify('Ошибка: неверный формат файла бэкапа');
+    }
+  };
+  reader.readAsText(file);
+  input.value = '';
+};
+     renderDays(); loadBanks(); renderBanks(); saveBanks(); initCalendar(); renderExpenses(); calc(); openFin(finTab==='notes'?'notes':'tracker');
+
       initWheel();
 
       // ================================================================
@@ -1659,12 +2042,25 @@ Sunday
                 </div>
                 <div class="mt-1 text-sm font-black leading-tight text-slate-800">${escHtml(l.subject)}</div>
                 ${l.person ? `<div class="mt-0.5 text-xs font-semibold text-slate-600">${escHtml(l.person)}</div>` : ''}
-                ${l.place ? `<div class="mt-1 text-[10px] font-medium opacity-80">📍 ${escHtml(l.place)}</div>` : ''}
+                ${l.place ? `<div class="mt-1 text-[10px] font-medium opacity-80"><svg class="inline-block mr-1 -mt-0.5 opacity-70" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>${escHtml(l.place)}
+</div>` : ''}
+<div class="mt-1.5 no-print">
+  <button type="button" data-board="${escHtml(l.subject)}" class="inline-flex items-center gap-1 rounded-md border border-slate-300/70 bg-white/80 px-2 py-0.5 text-[10px] font-bold text-indigo-700 transition hover:bg-white">
+    <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+    Доска
+  </button>
+</div>
+
                 ${l.note ? `<div class="mt-1.5 text-[10px] font-semibold italic opacity-75 border-t border-slate-200/40 pt-1">${escHtml(l.note)}</div>` : ''}
-                <div class="lesson-tools no-print">
-                  <button type="button" data-edit="${l.id}" class="rounded-md bg-white border border-slate-200 p-1 text-[10px] shadow hover:bg-slate-50 cursor-pointer" title="Редактировать">✏️</button>
-                  <button type="button" data-del="${l.id}" class="rounded-md bg-white border border-slate-200 p-1 text-[10px] shadow hover:bg-slate-50 cursor-pointer" title="Удалить">🗑</button>
+                             <div class="lesson-tools no-print">
+                  <button type="button" data-edit="${l.id}" class="grid h-6 w-6 place-items-center rounded-md text-slate-600 transition hover:bg-indigo-50 hover:text-indigo-600 cursor-pointer" title="Редактировать">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                  </button>
+                  <button type="button" data-del="${l.id}" class="grid h-6 w-6 place-items-center rounded-md text-slate-500 transition hover:bg-rose-50 hover:text-rose-600 cursor-pointer" title="Удалить">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                  </button>
                 </div>
+
               </div>`);
           });
 
@@ -1778,8 +2174,30 @@ Sunday
           }
       };
 
-      $('scheduleGrid').addEventListener('click', e => {
+            $('scheduleGrid').addEventListener('click', e => {
         const del = e.target.closest('[data-del]'), ed = e.target.closest('[data-edit]');
+          const brd = e.target.closest('[data-board]');
+  if (brd) {
+    const key = 'hubBoardLink:' + brd.dataset.board.trim().toLowerCase();
+    const savedUrl = localStorage.getItem(key) || '';
+    if (savedUrl && !e.shiftKey) {
+      window.open(savedUrl, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    const url = prompt(`Ссылка на доску для «${brd.dataset.board}» (Shift+клик чтобы изменить):`, savedUrl);
+    if (url === null) return;
+    const clean = url.trim();
+    if (clean) {
+      localStorage.setItem(key, clean);
+      notify('Ссылка на доску сохранена');
+      window.open(clean, '_blank', 'noopener,noreferrer');
+    } else {
+      localStorage.removeItem(key);
+      notify('Ссылка удалена');
+    }
+    return;
+  }
+
         if (del) {
           if (confirm('Удалить это занятие?')) {
             lessons = lessons.filter(l => l.id !== del.dataset.del);
@@ -1787,7 +2205,156 @@ Sunday
             notify('Занятие удалено');
           }
         }
+               if (ed) {
+          openEditLesson(ed.dataset.edit);
+        }
       });
+
+         let editingLessonId = null;
+
+      window.openAddLesson = () => {
+        editingLessonId = null;
+        document.querySelector('#editLessonModal h3').textContent = 'Новое занятие';
+        $('edSubj').value = '';
+        $('edDay').value = '0';
+        $('edStart').value = '17:00';
+        $('edEnd').value = '17:45';
+        $('edPlace').value = 'Zoom';
+        $('edPrice').value = '1000';
+        $('edNote').value = '';
+        $('edBoard').value = '';
+
+        const modal = $('editLessonModal');
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      };
+
+      window.openEditLesson = (id) => {
+        const item = lessons.find(l => l.id === id);
+        if (!item) return;
+        editingLessonId = id;
+        document.querySelector('#editLessonModal h3').textContent = 'Редактировать занятие';
+        $('edSubj').value = item.subject || '';
+        $('edDay').value = String(item.day ?? '0');
+        $('edStart').value = item.start || '';
+        $('edEnd').value = item.end || '';
+        $('edPlace').value = item.place || '';
+        $('edPrice').value = item.price || '0';
+        $('edNote').value = item.note || '';
+        const bKey = 'hubBoardLink:' + (item.subject || '').trim().toLowerCase();
+        $('edBoard').value = localStorage.getItem(bKey) || '';
+
+        const modal = $('editLessonModal');
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      };
+
+      window.closeEditLesson = () => {
+        const modal = $('editLessonModal');
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+        editingLessonId = null;
+      };
+
+      window.saveEditLesson = () => {
+        const subj = $('edSubj').value.trim();
+        if (!subj) { notify('Введите имя ученика или предмет'); return; }
+
+        const day = $('edDay').value;
+        const start = $('edStart').value;
+        const end = $('edEnd').value;
+        const place = $('edPlace').value.trim();
+        const price = String(Math.max(0, num($('edPrice').value)));
+        const note = $('edNote').value.trim();
+
+        if (editingLessonId) {
+          const item = lessons.find(l => l.id === editingLessonId);
+          if (item) {
+            item.subject = subj;
+            item.day = day;
+            item.start = start;
+            item.end = end;
+            item.place = place;
+            item.price = price;
+            item.note = note;
+          }
+          notify('Занятие обновлено');
+        } else {
+          const colors = ['indigo', 'emerald', 'amber', 'rose', 'violet', 'cyan'];
+          lessons.push({
+            id: 'custom_' + Date.now(),
+            subject: subj,
+            person: '',
+            day: day,
+            color: colors[Number(day) % colors.length],
+            start: start,
+            end: end,
+            place: place,
+            price: price,
+            note: note
+          });
+          notify('Занятие добавлено');
+        }
+
+        const bKey = 'hubBoardLink:' + subj.toLowerCase();
+        const bUrl = $('edBoard').value.trim();
+        if (bUrl) localStorage.setItem(bKey, bUrl);
+        else localStorage.removeItem(bKey);
+
+        closeEditLesson();
+        renderSchedule();
+      };
+
+           window.copyQuickMsg = (type) => {
+        const customName = $('msgStudentName').value.trim();
+        const studentForLate = customName || 'Сони';
+        const studentForProg = customName || 'Ксюши';
+
+        const templates = {
+          egor_hw: `${customName || 'Егор'}, привет! Домашнее задание:\n\n1 фото — перевести самому без словарика)\n2 фото — запиши предложения и заполни в предложениях пропуски\n3 фото — переведи с русского на английский (постарайся сам)`,
+          prog_opt: `Добрый день! По наличию времени, если будет желание — это задания из нашей программы)`,
+          ksy_hw: `Добрый день! Если будет время, то задания для ${studentForProg}:\nЗадания:`,
+          extra_opt: `Добрый день! По желанию доп. задания)`,
+          ksy_irreg: `Добрый день! Задания для ${studentForProg} — все по неправильным глаголам:`,
+          pay_2: `Добрый вечер! Хотела уточнить по оплате за 2 занятия)`,
+          pay_left2: `Добрый день! Хотела уточнить, чтобы мы не запутались) У нас остаётся оплата за 2 занятия, верно?`,
+          late_sonya: `Добрый день! Хотела уточнить, у ${studentForLate} всё хорошо? Она опаздывает?`,
+          new_cycle: `Иван, добрый вечер! Мы с Соней закончили 10 занятий в этот пн, и со вчера начали новые 10 занятий) Получается, новый период:`
+        };
+        copy(templates[type] || '');
+      };
+
+
+
+      window.closeEditLesson = () => {
+        const modal = $('editLessonModal');
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+        editingLessonId = null;
+      };
+
+      window.saveEditLesson = () => {
+        const item = lessons.find(l => l.id === editingLessonId);
+        if (!item) return;
+        item.subject = $('edSubj').value.trim() || item.subject;
+        item.day = $('edDay').value;
+        item.start = $('edStart').value;
+        item.end = $('edEnd').value;
+        item.place = $('edPlace').value.trim();
+        item.price = String(Math.max(0, num($('edPrice').value)));
+        item.note = $('edNote').value.trim();
+
+        const bKey = 'hubBoardLink:' + item.subject.trim().toLowerCase();
+        const bUrl = $('edBoard').value.trim();
+        if (bUrl) localStorage.setItem(bKey, bUrl);
+        else localStorage.removeItem(bKey);
+
+        closeEditLesson();
+        renderSchedule();
+        notify('Занятие обновлено');
+      };
+
+
 
       ['scheduleTitle', 'scheduleSubtitle'].forEach(id => $(id).addEventListener('input', renderSchedule));
 
@@ -1804,8 +2371,10 @@ Sunday
       // ================================================================
       // СКАЧИВАНИЕ КАРТИНКИ РАСПИСАНИЯ
       // ================================================================
-      $('schedulePng').onclick = () => {
+           $('schedulePng').onclick = () => {
         const node = $('scheduleCapture');
+        const hiddenEls = [...node.querySelectorAll('.no-print')];
+        hiddenEls.forEach(el => el.style.display = 'none');
         showImageModal('Создаем расписание...');
 
         setTimeout(() => {
@@ -1814,14 +2383,17 @@ Sunday
                 backgroundColor: '#ffffff'
             })
             .then(function (dataUrl) {
+                hiddenEls.forEach(el => el.style.display = '');
                 setModalImage(dataUrl);
             })
             .catch(function (error) {
+                hiddenEls.forEach(el => el.style.display = '');
                 console.error('oops, something went wrong!', error);
                 $('imageModalLoader').innerText = 'Ошибка при создании картинки. Попробуйте еще раз.';
             });
         }, 100);
       };
+
 
       $('scheduleTxt').onclick = () => {
         let out = ($('scheduleTitle').value || 'Расписание занятий') + '\n' + ($('scheduleSubtitle').value || '') + '\n' + '='.repeat(34) + '\n\n';
@@ -1878,11 +2450,39 @@ Sunday
       };
 
       $('schedulePrint').onclick = () => window.print();
+$('syncScheduleToFinance').onclick = () => {
+  if (!lessons.length) { notify('Сначала загрузите расписание'); return; }
+  const PRICE_BOOK = {
+    'vanya': 1000, 'ваня': 1000,
+    'лео': 700, 'leo': 700,
+    'sophia': 1100, 'софия': 1100,
+    'гоша': 700, 'gosha': 700,
+    'andrey': 800, 'andrew': 800, 'андрей': 800,
+    'девочки': 1000, 'devochki': 1000
+  };
+  const newSched = Array.from({ length: 7 }, (_, di) =>
+    lessons
+      .filter(l => +l.day === di)
+      .sort((a, b) => mins(a.start) - mins(b.start))
+      .map(l => {
+        const name = l.subject.trim();
+        const customPrice = Number(l.price);
+        const price = customPrice > 0 ? customPrice : (PRICE_BOOK[name.toLowerCase()] ?? 0);
+        return { name, price };
+      })
+  );
+  localStorage.setItem('hubFinanceSchedule_v1', JSON.stringify(newSched));
+  if (scheduleDayTotals.some(v => v > 0)) {
+    localStorage.setItem('hubFinanceNorma_v1', JSON.stringify(scheduleDayTotals));
+  }
+  notify('Расписание перенесено в финансы! Обновляем...');
+  setTimeout(() => location.reload(), 800);
+};
 
       $('scheduleTitle').value = 'Расписание занятий';
       $('scheduleSubtitle').value = '';
       renderSchedule();
-
+renderCarousel();
       const savedPage = '1';
       openSitePage(Number(savedPage));
 
