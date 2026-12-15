@@ -7151,7 +7151,7 @@ $("#fileCsv").onchange = async e => {
   }
   showHome("materials");
 })();
-</scr' + 'ipt>
+</script>
 </body>
 </html>
 </template>
@@ -7160,8 +7160,9 @@ $("#fileCsv").onchange = async e => {
 const lbFrame = document.getElementById("lessonBoardFrame");
 const lbTpl = document.getElementById("lessonBoardTpl");
 if (lbFrame && lbTpl) {
-  lbFrame.srcdoc = lbTpl.innerHTML.replace(/<\/scr' \+ 'ipt>/g, "</" + "script>");
+  lbFrame.srcdoc = lbTpl.innerHTML;
 }
+
 
 </script>
 </body>
