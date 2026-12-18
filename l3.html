@@ -895,6 +895,7 @@ textarea.text-editor::placeholder {
   .prompt-fields { grid-template-columns:1fr; }
   .prompt-fields .wide { grid-column:auto; }
   .board-hint { display:none; }
+  .workspace-controls { max-height: 36vh; overflow-y: auto; }
 }
 /* ---------- Image Export & Crop Modal ---------- */
 .crop-modal {
@@ -955,6 +956,9 @@ textarea.text-editor::placeholder {
     <button class="nav-button" data-workspace="compare">4. Two-Page Viewer</button>
     <button class="nav-button" data-page="prompts">5. Prompts &amp; Exercises</button>
     <button class="nav-button" data-workspace="board">6. Lesson Board</button>
+             <button class="nav-button" data-workspace="canva">7. Canva Studio</button>
+
+
   </nav>
 
   <main>
@@ -1011,6 +1015,13 @@ textarea.text-editor::placeholder {
        <strong>Lesson Board</strong>
        <small>Build interactive worksheets, tests, boards and collections.</small>
      </button>
+                  <button class="home-card" data-workspace="canva">
+       <span class="number">07</span>
+       <strong>Canva Studio</strong>
+       <small>Full Canva &amp; PDF designer: shapes, stickers, curtains, HTML import &amp; PDF/PNG export.</small>
+     </button>
+
+
    </div>
  </section>
 
@@ -1177,6 +1188,7 @@ Make the result colourful, modern, interesting, readable and responsive. Match t
       <input id="brightness" type="range" min="40" max="180" value="100">
     </label>
     <span id="brightnessValue" class="note">100%</span>
+    <button class="btn" id="rotateImage" title="Rotate image 90° clockwise">↻ Rotate 90°</button>
     <button class="btn good" id="saveImage">Save PNG</button>
     <span class="note">Ctrl+V and drag-and-drop also work.</span>
   </div>
@@ -1270,6 +1282,21 @@ Make the result colourful, modern, interesting, readable and responsive. Match t
       style="width:100%;height:100%;border:0;background:#f5f6fa;"></iframe>
   </div>
 </section>
+<!-- WORKSHEET STUDIO (CANVA-STYLE) -->
+<!-- CANVA STUDIO -->
+<section class="workspace" id="workspace-canva">
+  <header class="workspace-header">
+    <div class="workspace-title">7. Canva Studio</div>
+    <button class="btn" data-minimize="canva">Minimize</button>
+    <button class="btn danger" data-close="canva">Close</button>
+  </header>
+  <div class="workspace-body">
+    <iframe id="canvaStudioFrame" title="Canva Studio"
+      style="width:100%;height:100%;border:0;background:#090d16;"></iframe>
+  </div>
+</section>
+
+
 <div class="crop-modal" id="cropModal">
   <div class="crop-modal-header">
     <strong style="margin-right:auto">Export Worksheet as PNG (Drag on image to crop)</strong>
@@ -1377,12 +1404,14 @@ async function requirePdfLib() {
 ============================================================ */
 
 const windows = {
-  html:    { element: $("#workspace-html"),    title: "HTML Viewer",     state: "closed" },
-  image:   { element: $("#workspace-image"),   title: "Image Board",     state: "closed" },
-  pdf:     { element: $("#workspace-pdf"),     title: "PDF Board",       state: "closed" },
-  compare: { element: $("#workspace-compare"), title: "Two-Page Viewer", state: "closed" },
-  board:   { element: $("#workspace-board"),   title: "Lesson Board",    state: "closed" }
+  html:    { element: $("#workspace-html"),    title: "HTML Viewer",      state: "closed" },
+  image:   { element: $("#workspace-image"),   title: "Image Board",      state: "closed" },
+  pdf:     { element: $("#workspace-pdf"),     title: "PDF Board",        state: "closed" },
+  compare: { element: $("#workspace-compare"), title: "Two-Page Viewer",  state: "closed" },
+  board:   { element: $("#workspace-board"),   title: "Lesson Board",     state: "closed" },
+  canva:   { element: $("#workspace-canva"),   title: "Worksheet Studio", state: "closed" }
 };
+
 
 
 function showPage(name) {
@@ -1403,13 +1432,15 @@ function openWindow(name) {
   updateDock();
 
   requestAnimationFrame(() => {
-   const relatedBoards = {
+    const relatedBoards = {
    html: [htmlBoard],
    image: [imageBoard],
    pdf: [pdfBoard],
    compare: [leftBoard, rightBoard],
-   board: []
+   board: [],
+   canva: []
  };
+
 
 
     relatedBoards[name].forEach(board => {
@@ -3095,9 +3126,18 @@ if (restorePagesBtn) restorePagesBtn.onclick = () => board.pageControls.classLis
       ctx.fillStyle = "white";
       ctx.fillRect(0, 0, canvas.width, canvas.height);
 
+          const deg = Number(background.dataset.rot || 0) % 360;
+      const swap = deg === 90 || deg === 270;
+      const drawW = swap ? canvas.height : canvas.width;
+      const drawH = swap ? canvas.width : canvas.height;
+
+      ctx.save();
       ctx.filter = background.style.filter || "none";
-      ctx.drawImage(background, 0, 0, canvas.width, canvas.height);
-      ctx.filter = "none";
+      ctx.translate(canvas.width / 2, canvas.height / 2);
+      ctx.rotate((deg * Math.PI) / 180);
+      ctx.drawImage(background, -drawW / 2, -drawH / 2, drawW, drawH);
+      ctx.restore();
+
     } else {
       canvas.width = Math.max(1, Math.round(board.width * 2));
       canvas.height = Math.max(1, Math.round(board.height * 2));
@@ -3571,6 +3611,36 @@ $("#brightness").oninput = event => {
 
   const image = imageBoard.content.querySelector("img");
   if (image) image.style.filter = imageBoard.imageFilter;
+};
+$("#rotateImage").onclick = () => {
+  const img = imageBoard.content.querySelector("img");
+  if (!img) {
+    toast("Open an image first.");
+    return;
+  }
+
+  const deg = (Number(img.dataset.rot || 0) + 90) % 360;
+  img.dataset.rot = String(deg);
+
+  const natW = img.naturalWidth || imageBoard.width;
+  const natH = img.naturalHeight || imageBoard.height;
+  const swap = deg === 90 || deg === 270;
+
+  if (swap) {
+    img.style.width = ((natW / natH) * 100) + "%";
+    img.style.height = ((natH / natW) * 100) + "%";
+    img.style.left = ((100 - (natW / natH) * 100) / 2) + "%";
+    img.style.top = ((100 - (natH / natW) * 100) / 2) + "%";
+    img.style.transform = `rotate(${deg}deg)`;
+    imageBoard.setSize(natH, natW);
+  } else {
+    img.style.width = "100%";
+    img.style.height = "100%";
+    img.style.left = "0";
+    img.style.top = "0";
+    img.style.transform = deg ? `rotate(${deg}deg)` : "";
+    imageBoard.setSize(natW, natH);
+  }
 };
 
 $("#saveImage").onclick = () => {
@@ -5213,6 +5283,10 @@ $("#clearPrompt").onclick = () => {
 /* ============================================================
    START
 ============================================================ */
+/* ============================================================
+   7. WORKSHEET STUDIO (CANVA-STYLE DESIGNER)
+============================================================ */
+
 
 loadSettings();
 renderTemplates();
@@ -5287,6 +5361,16 @@ updateDock();
 .lb-drop-slot.over{border-color:var(--lb-accent);background:#eef1ff}
 .lb-drop-slot.ok{border:2px solid #2fbf85;background:#d6f7e7;color:#0b5e40;font-weight:700}
 .lb-drop-slot.bad{border-color:#e0657f;background:#ffe1e7;animation:lbShake .35s}
+.lb-conn-wrap{position:relative;user-select:none;touch-action:none}
+.lb-conn-svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2}
+.lb-conn-cols{position:relative;z-index:1;display:flex;justify-content:space-between;gap:54px}
+.lb-conn-col{flex:1;display:flex;flex-direction:column;gap:12px}
+.lb-conn-node{position:relative;display:flex;align-items:center;justify-content:center;min-height:48px;padding:10px 16px;border:2px solid #d9def0;border-radius:12px;background:#f7f8fe;font-weight:700;font-size:15px;cursor:pointer;text-align:center;transition:.15s}
+.lb-conn-node:hover{border-color:var(--lb-accent);background:#eef1ff}
+.lb-conn-node.active{border-color:var(--lb-accent);background:#eef1ff;box-shadow:0 0 0 3px #c9d2ff}
+.lb-conn-dot{position:absolute;top:50%;width:15px;height:15px;border-radius:50%;background:#fff;border:3px solid var(--lb-accent);transform:translateY(-50%);cursor:crosshair}
+.lb-conn-col.left .lb-conn-dot{right:-9px}
+.lb-conn-col.right .lb-conn-dot{left:-9px}
 
 .lb-gap{font-size:18px;line-height:2.1}
 .lb-gap input,.lb-gap select{font:700 16px Inter,Arial,sans-serif;padding:4px 7px;margin:0 4px;border:2px solid #c3cadb;border-radius:8px;background:#fff}
@@ -5310,6 +5394,8 @@ updateDock();
 .lb-scroll{flex:1;min-height:0;overflow:auto;padding:28px 16px 60px}
 .lb-page{max-width:780px;margin:0 auto;background:#fff;border-radius:18px;box-shadow:0 6px 30px #1f2a4414;padding:34px;display:flex;flex-direction:column;gap:20px}
 .lb-board{flex:1;position:relative;overflow:hidden;touch-action:none;background-color:#f5f6fa;background-image:radial-gradient(#cfd5e3 1.2px,transparent 1.2px);background-size:24px 24px}
+.lb-bg-layer{position:absolute;inset:0;pointer-events:none;background-size:cover;background-position:center;background-repeat:no-repeat;z-index:0}
+
 .lb-world{position:absolute;left:0;top:0;transform-origin:0 0}
 .lb-world>.lb-block{position:absolute}
 .lb-move{cursor:grab;touch-action:none;user-select:none}
@@ -5443,6 +5529,7 @@ th{color:#6a7591;font-weight:700}
   <span id="pLabel" style="font-size:12px;font-weight:700">Page 1/1</span>
   <button class="btn sm" id="pNext">▶</button>
   <button class="btn sm pri" id="pAdd">+ Page</button>
+  <button class="btn sm dan" id="pDel" title="Delete current page">Del Page</button>
 </span>
 <span id="saveState" style="font-size:12px;color:#7a849c"></span>
     <button class="btn" id="bSettings">Settings</button>
@@ -5505,11 +5592,12 @@ function LBRuntime() {
   const norm = s => String(s == null ? "" : s).trim().replace(/\s+/g, " ").toLowerCase();
   const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const isImg = s => { s = String(s || "").trim(); return /^data:image\//i.test(s) || /^https?:\/\/\S+\.(png|jpe?g|gif|webp|svg|avif)(\?\S*)?$/i.test(s); };
-const TASKS = ["dialogue", "quiz", "truefalse", "gapfill", "matching", "ordering", "sorting", "builder", "open"];
+const TASKS = ["dialogue", "quiz", "truefalse", "gapfill", "matching", "connect", "ordering", "sorting", "builder", "open"];
 
-const MOVABLE = ["heading", "text", "image", "sticky", "shape", "dialogue", "quiz", "truefalse", "gapfill", "matching", "ordering", "sorting", "builder", "open"];
+const MOVABLE = ["heading", "text", "image", "sticky", "shape", "dialogue", "quiz", "truefalse", "gapfill", "matching", "connect", "ordering", "sorting", "builder", "open"];
   const FIXED_H = ["image", "video", "embed", "sticky", "shape"];
-  const TITLES = { quiz: "Choose the answer", truefalse: "True or false?", gapfill: "Fill in the gaps", matching: "Match the pairs", ordering: "Put in order", sorting: "Sort into groups", builder: "Build the sentence", open: "Your answer" };
+  const TITLES = { quiz: "Choose the answer", truefalse: "True or false?", gapfill: "Fill in the gaps", matching: "Match the pairs", connect: "Draw lines to match", ordering: "Put in order", sorting: "Sort into groups", builder: "Build the sentence", open: "Your answer" };
+
 
   function ytId(url) { const m = String(url || "").match(/(?:youtu\.be\/|[?&]v=|embed\/|shorts\/)([\w-]{11})/); return m ? m[1] : ""; }
 
@@ -5554,16 +5642,21 @@ const MOVABLE = ["heading", "text", "image", "sticky", "shape", "dialogue", "qui
     const w = h("div", "lb-block lb-" + b.type);
     w.dataset.id = b.id;
 
-    if (b.type === "heading") {
+     if (b.type === "heading") {
       const t = h("h" + (b.level || 2), "", b.text || "");
       t.style.color = b.color || "";
       t.style.textAlign = b.align || "left";
+      if (b.font) t.style.fontFamily = b.font;
+      if (b.size) t.style.fontSize = b.size + "px";
       w.appendChild(t);
     } else if (b.type === "text") {
       const t = h("div", "lb-rich");
       t.innerHTML = rich(b.text);
       t.style.textAlign = b.align || "left";
+      if (b.font) t.style.fontFamily = b.font;
+      if (b.size) t.style.fontSize = b.size + "px";
       w.appendChild(t);
+
     } else if (b.type === "image") {
       if (!b.src) w.appendChild(h("div", "lb-ph", "Image: paste a link, upload a file or press Ctrl+V"));
       else {
@@ -5590,7 +5683,10 @@ const MOVABLE = ["heading", "text", "image", "sticky", "shape", "dialogue", "qui
     } else if (b.type === "sticky") {
       const s = h("div", "lb-sticky", b.text || "");
       s.style.background = b.color || "#fff176";
+      if (b.font) s.style.fontFamily = b.font;
+      if (b.size) s.style.fontSize = b.size + "px";
       w.appendChild(s);
+
     } else if (b.type === "shape") {
       const s = h("div", "lb-shape-in"); s.style.background = b.color || "#dbe4ff"; w.appendChild(s);
     } else if (b.type === "divider") {
@@ -5598,6 +5694,12 @@ const MOVABLE = ["heading", "text", "image", "sticky", "shape", "dialogue", "qui
 
     } else if (TASKS.indexOf(b.type) >= 0) {
       const card = h("div", "lb-card");
+      if (b.font) card.style.fontFamily = b.font;
+      if (b.size) {
+        card.style.fontSize = b.size + "px";
+        card.querySelectorAll?.("*");
+      }
+     
       card.appendChild(h("div", "lb-card-h", b.title || TITLES[b.type]));
       if (b.image) { const i = h("img", "lb-card-img"); i.src = b.image; i.alt = ""; i.draggable = false; i.onerror = () => i.remove(); card.appendChild(i); }
       const body = h("div", "lb-card-b");
@@ -5605,6 +5707,12 @@ const MOVABLE = ["heading", "text", "image", "sticky", "shape", "dialogue", "qui
       w.appendChild(card);
       if (mode === "play") task(b, body, report || function () {});
       else body.appendChild(h("div", "lb-muted", summary(b)));
+   if (b.font || b.size) {
+        card.querySelectorAll(".lb-card-h, .lb-q, .lb-b, .lb-gap, .lb-gap input, .lb-gap select, .lb-tf span, .lb-ord, .lb-conn-node, .lb-bub, .lb-muted").forEach(el => {
+          if (b.font) el.style.fontFamily = b.font;
+          if (b.size) el.style.fontSize = b.size + "px";
+        });
+      }
     }
     return w;
   }
@@ -5618,6 +5726,8 @@ const MOVABLE = ["heading", "text", "image", "sticky", "shape", "dialogue", "qui
       case "truefalse": return L(b.statements, "statements");
       case "gapfill": return b.text || "";
       case "matching": return L(b.pairs, "pairs");
+          case "connect": return L(b.pairs, "lines to connect");
+
       case "ordering": return L(b.items, "items to order");
       case "sorting": return L(b.items, "items") + " into " + (b.groups || []).join(" / ");
       case "builder": return "Sentence: " + (b.sentence || "");
@@ -5948,6 +6058,162 @@ const MOVABLE = ["heading", "text", "image", "sticky", "shape", "dialogue", "qui
       });
       body.append(zone, bank);
     }
+      else if (b.type === "connect") {
+      const SVG_NS = "http://www.w3.org/2000/svg";
+      const pairs = b.pairs || [];
+      const wrap = h("div", "lb-conn-wrap");
+      const svg = document.createElementNS(SVG_NS, "svg");
+      svg.setAttribute("class", "lb-conn-svg");
+      const cols = h("div", "lb-conn-cols");
+      const leftCol = h("div", "lb-conn-col left");
+      const rightCol = h("div", "lb-conn-col right");
+      cols.append(leftCol, rightCol);
+      wrap.append(svg, cols);
+      body.append(h("div", "lb-muted", "Drag a line between matching items (or tap two items):"), wrap);
+
+      const leftNodes = [], rightNodes = [];
+      const links = new Map();
+      let selectedSide = null, selectedIdx = -1;
+
+      function dotCenter(dot) {
+        const wr = wrap.getBoundingClientRect();
+        const dr = dot.getBoundingClientRect();
+        return { x: dr.left - wr.left + dr.width / 2, y: dr.top - wr.top + dr.height / 2 };
+      }
+
+      function redrawLines(tempLine) {
+        svg.replaceChildren();
+        links.forEach((info, li) => {
+          const lNode = leftNodes[li], rNode = rightNodes[info.rightIdx];
+          if (!lNode || !rNode) return;
+          const p1 = dotCenter(lNode.dot), p2 = dotCenter(rNode.dot);
+          const line = document.createElementNS(SVG_NS, "line");
+          line.setAttribute("x1", p1.x); line.setAttribute("y1", p1.y);
+          line.setAttribute("x2", p2.x); line.setAttribute("y2", p2.y);
+          line.setAttribute("stroke", info.status === "ok" ? "#16a34a" : info.status === "bad" ? "#dc2626" : "#4262ff");
+          line.setAttribute("stroke-width", "3.5");
+          line.setAttribute("stroke-linecap", "round");
+          svg.appendChild(line);
+        });
+        if (tempLine) {
+          const line = document.createElementNS(SVG_NS, "line");
+          line.setAttribute("x1", tempLine.x1); line.setAttribute("y1", tempLine.y1);
+          line.setAttribute("x2", tempLine.x2); line.setAttribute("y2", tempLine.y2);
+          line.setAttribute("stroke", "#6366f1");
+          line.setAttribute("stroke-width", "3");
+          line.setAttribute("stroke-dasharray", "6 4");
+          line.setAttribute("stroke-linecap", "round");
+          svg.appendChild(line);
+        }
+      }
+
+      function clearSelection() {
+        selectedSide = null;
+        selectedIdx = -1;
+        leftNodes.forEach(n => n.el.classList.remove("active"));
+        rightNodes.forEach(n => n.el.classList.remove("active"));
+      }
+
+      function setConnection(li, ri) {
+        if (st.solved) return;
+        links.forEach((v, k) => { if (v.rightIdx === ri) links.delete(k); });
+        links.set(li, { rightIdx: ri, status: "pending" });
+        clearSelection();
+        redrawLines();
+      }
+
+      function bindNodeEvents(item, dot, side, idx) {
+        item.addEventListener("pointerdown", e => {
+          if (st.solved) return;
+          if (e.button !== 0 && e.pointerType === "mouse") return;
+          e.preventDefault(); e.stopPropagation();
+          const start = dotCenter(dot);
+          const wr = wrap.getBoundingClientRect();
+          let moved = false;
+
+          const onMove = ev => {
+            if (!moved && Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) > 6) moved = true;
+            if (moved) redrawLines({ x1: start.x, y1: start.y, x2: ev.clientX - wr.left, y2: ev.clientY - wr.top });
+          };
+
+          const onUp = ev => {
+            window.removeEventListener("pointermove", onMove);
+            window.removeEventListener("pointerup", onUp);
+            window.removeEventListener("pointercancel", onUp);
+            if (moved) {
+              const targetSel = side === "left" ? ".lb-conn-col.right .lb-conn-node" : ".lb-conn-col.left .lb-conn-node";
+              const target = document.elementFromPoint(ev.clientX, ev.clientY)?.closest(targetSel);
+              if (target && target.dataset.idx != null) {
+                const otherIdx = Number(target.dataset.idx);
+                if (side === "left") setConnection(idx, otherIdx);
+                else setConnection(otherIdx, idx);
+              } else {
+                redrawLines();
+              }
+            } else {
+              if (selectedSide && selectedSide !== side && selectedIdx >= 0) {
+                if (side === "right") setConnection(selectedIdx, idx);
+                else setConnection(idx, selectedIdx);
+              } else if (selectedSide === side && selectedIdx === idx) {
+                clearSelection();
+              } else {
+                clearSelection();
+                selectedSide = side;
+                selectedIdx = idx;
+                item.classList.add("active");
+              }
+            }
+          };
+
+          window.addEventListener("pointermove", onMove);
+          window.addEventListener("pointerup", onUp);
+          window.addEventListener("pointercancel", onUp);
+        });
+      }
+
+      shuffle(pairs.map((p, i) => ({ item: p.left, i }))).forEach(o => {
+        const item = h("div", "lb-conn-node");
+        item.dataset.idx = String(o.i);
+        item.appendChild(label(o.item));
+        const dot = h("span", "lb-conn-dot");
+        item.appendChild(dot);
+        bindNodeEvents(item, dot, "left", o.i);
+        leftNodes[o.i] = { el: item, dot };
+        leftCol.appendChild(item);
+      });
+
+      shuffle(pairs.map((p, i) => ({ item: p.right, i }))).forEach(o => {
+        const item = h("div", "lb-conn-node");
+        item.dataset.idx = String(o.i);
+        const dot = h("span", "lb-conn-dot");
+        item.append(dot, label(o.item));
+        bindNodeEvents(item, dot, "right", o.i);
+        rightNodes[o.i] = { el: item, dot };
+        rightCol.appendChild(item);
+      });
+
+      const chk = h("button", "lb-b", "Check");
+      chk.type = "button";
+      chk.style.marginTop = "12px";
+      chk.onclick = () => {
+        if (st.solved) return;
+        if (links.size < pairs.length) { say("Connect all pairs first!", false); return; }
+        let okCount = 0;
+        links.forEach((info, li) => {
+          if (info.rightIdx === li) { info.status = "ok"; okCount++; }
+          else {
+            info.status = "bad";
+            miss((isImg(pairs[li].left) ? "picture" : pairs[li].left) + " → " + pairs[info.rightIdx].right);
+          }
+        });
+        redrawLines();
+        if (okCount === pairs.length) { chk.disabled = true; say("All lines connected!", true); done(); }
+        else { say("Fix the red lines and check again!", false); }
+      };
+      body.appendChild(chk);
+      new ResizeObserver(() => redrawLines()).observe(wrap);
+    }
+
 
     else if (b.type === "open") {
       body.appendChild(h("div", "lb-q", b.q || ""));
@@ -6154,9 +6420,17 @@ const MOVABLE = ["heading", "text", "image", "sticky", "shape", "dialogue", "qui
       top.append(pBadge, back, next);
 
       function showBoardPage() {
-        area.replaceChildren();
+                area.replaceChildren();
         const vp = h("div", "lb-board"), world = h("div", "lb-world");
-        vp.appendChild(world); area.appendChild(vp);
+        const bgLayer = h("div", "lb-bg-layer");
+        bgLayer.style.opacity = doc.bgOpacity != null ? doc.bgOpacity : 1;
+        if (doc.bgColor) bgLayer.style.backgroundColor = doc.bgColor;
+        if (doc.bgImage) {
+          bgLayer.style.backgroundImage = `url("${doc.bgImage}")`;
+          bgLayer.style.backgroundSize = doc.bgFit || "cover";
+        }
+        vp.append(bgLayer, world); area.appendChild(vp);
+
         const cam = { x: 30, y: 30, s: 1 };
         const apply = () => { world.style.transform = "translate(" + cam.x + "px," + cam.y + "px) scale(" + cam.s + ")"; };
 
@@ -6384,6 +6658,8 @@ const DEF = {
   truefalse: { title: "True or false?", statements: [{ text: "We cook in the kitchen.", ok: true }, { text: "We swim in the library.", ok: false }], image: "", w: 440 },
   gapfill: { title: "Fill in the gaps", text: "I [can] draw, but I {can't|can|am} sing.", image: "", w: 440 },
   matching: { title: "Match the pairs", pairs: [{ left: "Cafeteria", right: "Столовая" }, { left: "Kitchen", right: "Кухня" }, { left: "Storage", right: "Хранение" }], image: "", w: 460 },
+    connect: { title: "Draw lines to match", pairs: [{ left: "Apple", right: "Яблоко" }, { left: "Book", right: "Книга" }, { left: "Pen", right: "Ручка" }], image: "", w: 480 },
+
   ordering: { title: "Put in order", items: ["I wake up", "I have breakfast", "I go to school"], image: "", w: 420 },
   sorting: { title: "Sort into groups", groups: ["can", "can't"], items: [{ text: "ride a bike", group: "can" }, { text: "fly", group: "can't" }, { text: "swim", group: "can" }], image: "", w: 460 },
   builder: { title: "Build the sentence", sentence: "These are two lunches.", image: "", w: 440 },
@@ -6744,13 +7020,17 @@ const ICON = {
   divider: '<path d="M3 12h18"/>', quiz: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.7M12 17h.01"/>',
   truefalse: '<path d="m4 12 3 3 6-6M15 9l5 5M20 9l-5 5"/>', gapfill: '<path d="M3 15h4M10 15h4M17 15h4M3 9h18"/>',
   matching: '<circle cx="5" cy="7" r="2"/><circle cx="5" cy="17" r="2"/><circle cx="19" cy="7" r="2"/><circle cx="19" cy="17" r="2"/><path d="M7 7l10 10M7 17 17 7"/>',
+    connect: '<circle cx="5" cy="6" r="2"/><circle cx="5" cy="18" r="2"/><circle cx="19" cy="6" r="2"/><circle cx="19" cy="18" r="2"/><path d="M7 6 C13 6, 11 18, 17 18"/>',
+
   ordering: '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>', sorting: '<rect x="3" y="4" width="7" height="16" rx="2"/><rect x="14" y="4" width="7" height="16" rx="2"/>',
   builder: '<rect x="3" y="8" width="5" height="8" rx="1"/><rect x="10" y="8" width="5" height="8" rx="1"/><rect x="17" y="8" width="4" height="8" rx="1"/>',
   open: '<path d="M4 20h4L19 9l-4-4L4 16z"/>'
 };
 const TOOL_LIST = [["heading", "Heading"], ["text", "Text"], ["image", "Image"], ["video", "Video"], ["embed", "Embed"], ["dialogue", "Dialogue"], ["sticky", "Sticky"], ["shape", "Shape"], ["divider", "Divider"], "-",
-  ["quiz", "Quiz"], ["truefalse", "True/False"], ["gapfill", "Gaps"], ["matching", "Match"], ["ordering", "Order"], ["sorting", "Sort"], ["builder", "Builder"], ["open", "Open"]];
-const NAMES = { heading: "Heading", text: "Text", image: "Image", video: "Video", embed: "Embedded activity", dialogue: "Dialogue", sticky: "Sticky note", shape: "Shape", divider: "Divider", quiz: "Quiz", truefalse: "True / False", gapfill: "Fill in the gaps", matching: "Matching", ordering: "Ordering", sorting: "Sorting", builder: "Sentence builder", open: "Open answer" };
+  ["quiz", "Quiz"], ["truefalse", "True/False"], ["gapfill", "Gaps"],   ["matching", "Match"], ["connect", "Connect"],
+ ["ordering", "Order"], ["sorting", "Sort"], ["builder", "Builder"], ["open", "Open"]];
+const NAMES = { heading: "Heading", text: "Text", image: "Image", video: "Video", embed: "Embedded activity", dialogue: "Dialogue", sticky: "Sticky note", shape: "Shape", divider: "Divider", quiz: "Quiz", truefalse: "True / False", gapfill: "Fill in the gaps",   matching: "Matching", connect: "Connect lines",
+ ordering: "Ordering", sorting: "Sorting", builder: "Sentence builder", open: "Open answer" };
 
 function buildTools() {
   const t = $("#tools"); t.replaceChildren();
@@ -6834,6 +7114,15 @@ function renderBoard(c) {
   const maxP = Math.max(0, ...(doc.blocks || []).map(x => x.page || 0), curPage);
   $("#boardPagesBar").classList.remove("hidden");
   $("#pLabel").textContent = "Page " + (curPage + 1) + "/" + (maxP + 1);
+    const bgLayer = el("div", "lb-bg-layer");
+  bgLayer.style.opacity = doc.bgOpacity != null ? doc.bgOpacity : 1;
+  if (doc.bgColor) bgLayer.style.backgroundColor = doc.bgColor;
+  if (doc.bgImage) {
+    bgLayer.style.backgroundImage = `url("${doc.bgImage}")`;
+    bgLayer.style.backgroundSize = doc.bgFit || "cover";
+  }
+  c.appendChild(bgLayer);
+
   const world = el("div", "world lb-root"); world.style.setProperty("--lb-accent", doc.accent);
   doc.blocks.filter(b => (b.page || 0) === curPage).forEach(b => {
 
@@ -6986,17 +7275,32 @@ function renderInspector() {
   if (!b) { docSettings(p); return; }
   p.appendChild(el("h3", "", NAMES[b.type]));
   const add = (...n) => n.forEach(x => p.appendChild(x));
-  const isTask = RT.TASKS.indexOf(b.type) >= 0;
-  if (isTask) add(fld("Title", tIn(b, "title")));
+   const isTask = RT.TASKS.indexOf(b.type) >= 0;
+  if (isTask) {
+    add(
+      fld("Title", tIn(b, "title")),
+      fld("Font size (px)", tIn(b, "size", "number")),
+      fld("Font", sIn(b, "font", [
+        ["", "Default (Inter)"],
+        ["Georgia, serif", "Book (Serif)"],
+        ["'Comic Sans MS', cursive", "Playful (Kids)"],
+        ["'Courier New', monospace", "Typewriter"],
+        ["Arial, sans-serif", "Classic (Arial)"]
+      ]))
+    );
+  }
+
 
   switch (b.type) {
-    case "heading": add(fld("Text", tIn(b, "text")), fld("Size", sIn(b, "level", [["1", "Large"], ["2", "Medium"], ["3", "Small"]], true)), fld("Colour", tIn(b, "color", "color")), fld("Align", sIn(b, "align", [["left", "Left"], ["center", "Centre"], ["right", "Right"]]))); break;
-    case "text": add(fld("Text", tIn(b, "text", "area"), "Use **double asterisks** for bold."), fld("Align", sIn(b, "align", [["left", "Left"], ["center", "Centre"], ["right", "Right"]]))); break;
+    case "heading": add(fld("Text", tIn(b, "text")), fld("Preset", sIn(b, "level", [["1", "Large"], ["2", "Medium"], ["3", "Small"]], true)), fld("Font size (px)", tIn(b, "size", "number")), fld("Font", sIn(b, "font", [["", "Default (Inter)"], ["Georgia, serif", "Book (Serif)"], ["'Comic Sans MS', cursive", "Playful (Kids)"], ["'Courier New', monospace", "Typewriter"], ["Arial, sans-serif", "Classic (Arial)"]])), fld("Colour", tIn(b, "color", "color")), fld("Align", sIn(b, "align", [["left", "Left"], ["center", "Centre"], ["right", "Right"]]))); break;
+    case "text": add(fld("Text", tIn(b, "text", "area"), "Use **double asterisks** for bold."), fld("Font size (px)", tIn(b, "size", "number")), fld("Font", sIn(b, "font", [["", "Default (Inter)"], ["Georgia, serif", "Book (Serif)"], ["'Comic Sans MS', cursive", "Playful (Kids)"], ["'Courier New', monospace", "Typewriter"], ["Arial, sans-serif", "Classic (Arial)"]])), fld("Align", sIn(b, "align", [["left", "Left"], ["center", "Centre"], ["right", "Right"]]))); break;
+
     case "image": add(imageIn(b, "src"), fld("Caption", tIn(b, "caption")), fld("Fit", sIn(b, "fit", [["contain", "Whole image"], ["cover", "Fill frame"]]))); break;
     case "video": add(fld("YouTube or .mp4 link", tIn(b, "url"), "Example: https://www.youtube.com/watch?v=...")); break;
     case "embed": add(fld("Embed link", tIn(b, "url"), "Use the embed/share link from WordWall, LearningApps, Genially, Liveworksheets and similar sites. Some sites do not allow embedding."), fld("Height (px)", tIn(b, "h", "number"))); break;
     case "dialogue": add(fld("Lines (Name: text | Name: {Right reply|Wrong 1|Wrong 2} | Name: I [missing] word)", listIn(b, "lines", a => a.map(l => l.who + ": " + l.text).join("\n"), t => lines(t).map(s => { const x = split2(s, ":"); return x ? { who: x[0], text: x[1] } : { who: "", text: s }; }))), cIn(b, "reveal", "Show lines one by one for the student")); break;
-    case "sticky": add(fld("Text", tIn(b, "text", "area")), fld("Colour", tIn(b, "color", "color"))); break;
+       case "sticky": add(fld("Text", tIn(b, "text", "area")), fld("Font size (px)", tIn(b, "size", "number")), fld("Font", sIn(b, "font", [["", "Default (Inter)"], ["Georgia, serif", "Book (Serif)"], ["'Comic Sans MS', cursive", "Playful (Kids)"], ["'Courier New', monospace", "Typewriter"]])), fld("Colour", tIn(b, "color", "color"))); break;
+
     case "shape": add(fld("Colour", tIn(b, "color", "color"))); break;
     case "divider": add(el("div", "note", "A dashed line that separates sections.")); break;
     case "quiz": {
@@ -7008,7 +7312,9 @@ function renderInspector() {
     }
     case "truefalse": add(fld("Statements: \"text | true\" or \"text | false\"", listIn(b, "statements", a => a.map(s => s.text + " | " + (s.ok ? "true" : "false")).join("\n"), t => lines(t).map(s => { const x = split2(s, "|"); return x ? { text: x[0], ok: /^t/i.test(x[1]) } : { text: s, ok: true }; })))); break;
     case "gapfill": add(fld("Text", tIn(b, "text", "area"), "[can] = type the word (alternatives: [can|could]). {can't|can|am} = dropdown, the FIRST option is correct.")); break;
-    case "matching": add(fld("Pairs: \"left | right\"", listIn(b, "pairs", a => a.map(x => x.left + " | " + x.right).join("\n"), t => lines(t).map(s => split2(s, "|")).filter(Boolean).map(x => ({ left: x[0], right: x[1] }))), "To match pictures, put a direct image link instead of a word: https://site.com/cat.png | cat")); break;
+       case "matching":
+    case "connect": add(fld("Pairs: \"left | right\"", listIn(b, "pairs", a => a.map(x => x.left + " | " + x.right).join("\n"), t => lines(t).map(s => split2(s, "|")).filter(Boolean).map(x => ({ left: x[0], right: x[1] }))), "To match pictures, put a direct image link instead of a word: https://site.com | cat")); break;
+
     case "ordering": add(fld("Items in the CORRECT order, one per line", listIn(b, "items", a => a.join("\n"), lines), "The student sees them shuffled.")); break;
     case "sorting": add(fld("Groups, separated by commas", (() => { const n = el("input", "inp"); n.value = (b.groups || []).join(", "); n.oninput = () => { b.groups = n.value.split(",").map(s => s.trim()).filter(Boolean); refresh(); }; return n; })()),
       fld("Items: \"item | group\"", listIn(b, "items", a => a.map(x => x.text + " | " + x.group).join("\n"), t => lines(t).map(s => split2(s, "|")).filter(Boolean).map(x => ({ text: x[0], group: x[1] }))), "An item can be an image link.")); break;
@@ -7029,6 +7335,28 @@ function docSettings(p) {
   p.appendChild(el("div", "note", "Click a block to edit it. Use the toolbar on the left to add content."));
   if (doc.kind === "page") p.appendChild(fld("How the student sees it", sIn(doc, "layout", [["scroll", "Article / worksheet: one page"], ["steps", "Test: one task at a time"]])));
   p.appendChild(fld("Accent colour", tIn(doc, "accent", "color")));
+    if (doc.kind === "board") {
+    if (!doc.bgColor) doc.bgColor = "#f5f6fa";
+    if (doc.bgOpacity == null) doc.bgOpacity = 1;
+
+    p.appendChild(fld("Board background colour", tIn(doc, "bgColor", "color")));
+    p.appendChild(imageIn(doc, "bgImage", "Board background image (URL or file)"));
+    p.appendChild(fld("Image fit", sIn(doc, "bgFit", [["cover", "Fill screen (Cover)"], ["contain", "Fit whole image (Contain)"]])));
+
+    const opSlider = el("input");
+    opSlider.type = "range";
+    opSlider.min = "0.05";
+    opSlider.max = "1";
+    opSlider.step = "0.05";
+    opSlider.value = String(doc.bgOpacity);
+    opSlider.style.width = "100%";
+    opSlider.oninput = () => {
+      doc.bgOpacity = Number(opSlider.value);
+      refresh();
+    };
+    p.appendChild(fld("Background opacity (" + Math.round(doc.bgOpacity * 100) + "%)", opSlider));
+  }
+
   p.appendChild(cIn(doc, "askName", "Ask the student's name at the start"));
   p.appendChild(fld("Results URL (Google Apps Script)", tIn(doc, "resultsUrl"), "Optional. When set, the exported lesson sends the score and mistakes to your Google Sheet. See Home → Results for setup."));
   if (doc.kind === "board") p.appendChild(el("div", "note", "Board: drag empty space to move, scroll to zoom. The student can move texts, pictures and stickers unless they are locked. Live co-editing by several people needs a server and is not included; share the exported file instead."));
@@ -7070,6 +7398,34 @@ $("#pAdd").onclick = () => {
   curPage = maxP + 1; selId = null; renderCanvas(); renderInspector();
   toast("Page " + (curPage + 1));
 };
+  $("#pDel").onclick = () => {
+  const maxP = Math.max(0, ...(doc.blocks || []).map(x => x.page || 0), curPage);
+  if (maxP === 0) {
+    if (!doc.blocks.length) { toast("Cannot delete the only page."); return; }
+    if (!confirm("Clear all blocks on Page 1?")) return;
+    doc.blocks = [];
+    selId = null;
+    touch(); renderCanvas(); renderInspector();
+    return;
+  }
+  if (!confirm("Delete Page " + (curPage + 1) + " and all blocks on it?")) return;
+
+  doc.blocks = doc.blocks
+    .filter(b => (b.page || 0) !== curPage)
+    .map(b => {
+      const p = b.page || 0;
+      if (p > curPage) b.page = p - 1;
+      return b;
+    });
+
+  if (curPage >= maxP) curPage = Math.max(0, maxP - 1);
+  selId = null;
+  touch(); renderCanvas(); renderInspector();
+  if (doc.kind === "board") requestAnimationFrame(fitBoard);
+  toast("Page deleted");
+};
+
+
 
 $("#docTitle").oninput = e => { doc.title = e.target.value; touch(); };
 $("#docKind").onchange = e => {
@@ -7155,6 +7511,3692 @@ $("#fileCsv").onchange = async e => {
 </body>
 </html>
 </template>
+<template id="canvaStudioTpl">
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Canva Studio · PDF, Дизайн и HTML Редактор</title>
+<style>
+  :root {
+    --bg: #090d16;
+    --panel: #101726;
+    --panel-2: #161f33;
+    --border: rgba(255, 255, 255, 0.11);
+    --text: #eef2ff;
+    --muted: #94a3b8;
+    --accent: #6366f1;
+    --accent-2: #2dd4bf;
+    --danger: #f43f5e;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+
+  body {
+    font-family: Inter, "Segoe UI", system-ui, -apple-system, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  button, input, select, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; border: 0; background: none; }
+  .hidden { display: none !important; }
+
+  /* Scrollbars */
+  ::-webkit-scrollbar { width: 7px; height: 7px; }
+  ::-webkit-scrollbar-thumb { background: rgba(255,255,255,.16); border-radius: 99px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+
+  /* Top Header */
+  .topbar {
+    height: 56px;
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 14px;
+    background: #0c1220;
+    border-bottom: 1px solid var(--border);
+    z-index: 30;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    font-weight: 800;
+    font-size: 15px;
+    letter-spacing: -.02em;
+    margin-right: 6px;
+    white-space: nowrap;
+  }
+
+  .brand-badge {
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+    display: grid;
+    place-items: center;
+    background: linear-gradient(135deg, #6366f1, #2dd4bf);
+    color: #fff;
+    font-weight: 900;
+    font-size: 15px;
+  }
+
+  .mode-switch {
+    display: inline-flex;
+    padding: 3px;
+    border-radius: 12px;
+    background: rgba(255,255,255,.06);
+    border: 1px solid var(--border);
+    gap: 3px;
+  }
+
+  .mode-btn {
+    padding: 6px 13px;
+    border-radius: 9px;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--muted);
+    transition: .16s;
+    white-space: nowrap;
+  }
+
+  .mode-btn.active {
+    background: linear-gradient(135deg, #6366f1, #4f46e5);
+    color: #fff;
+    box-shadow: 0 4px 14px rgba(99,102,241,.35);
+  }
+
+  .top-actions {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+
+  .tbtn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 12px;
+    border-radius: 10px;
+    font-size: 12.5px;
+    font-weight: 650;
+    background: rgba(255,255,255,.06);
+    border: 1px solid var(--border);
+    color: #e2e8f0;
+    white-space: nowrap;
+    transition: .15s;
+  }
+  .tbtn:hover { background: rgba(255,255,255,.12); }
+  .tbtn.primary { background: #4f46e5; border-color: #818cf8; color: #fff; }
+  .tbtn.primary:hover { background: #6366f1; }
+  .tbtn.good { background: #0f766e; border-color: #2dd4bf; color: #fff; }
+  .tbtn.good:hover { background: #0d9488; }
+  .tbtn.danger { background: rgba(244,63,94,.16); border-color: rgba(244,63,94,.4); color: #fda4af; }
+  .tbtn.danger:hover { background: rgba(244,63,94,.28); }
+  .tbtn.active { background: var(--accent-2); border-color: #99f6e4; color: #042f2e; }
+  .tbtn:disabled { opacity: .4; cursor: not-allowed; }
+
+  /* Workspace Shell */
+  .mode-view {
+    flex: 1;
+    min-height: 0;
+    display: none;
+  }
+  .mode-view.active { display: flex; }
+
+  /* ==================== CANVA & PDF MODE ==================== */
+  .rail {
+    width: 70px;
+    flex: 0 0 auto;
+    background: #0c1220;
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 10px 6px;
+    gap: 6px;
+    overflow-y: auto;
+  }
+
+  .rail-tab {
+    width: 100%;
+    padding: 9px 4px;
+    border-radius: 12px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    font-size: 10.5px;
+    font-weight: 600;
+    color: var(--muted);
+    transition: .15s;
+  }
+  .rail-tab:hover { background: rgba(255,255,255,.06); color: #fff; }
+  .rail-tab.active {
+    background: rgba(99,102,241,.18);
+    color: #c7d2fe;
+    border: 1px solid rgba(99,102,241,.4);
+  }
+  .rail-tab svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+
+  .sidebar {
+    width: 268px;
+    flex: 0 0 auto;
+    background: var(--panel);
+    border-right: 1px solid var(--border);
+    padding: 14px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .sidebar.collapsed { display: none; }
+  .focus-mode .rail,
+  .focus-mode .sidebar,
+  .focus-mode .html-sidebar { display: none !important; }
+
+  .sec-title {
+    font-size: 11px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .09em;
+    color: var(--muted);
+    margin-bottom: 8px;
+  }
+
+  .tool-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .card-btn {
+    padding: 11px 9px;
+    border-radius: 12px;
+    background: rgba(255,255,255,.045);
+    border: 1px solid var(--border);
+    text-align: left;
+    font-size: 12px;
+    font-weight: 600;
+    color: #e2e8f0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    transition: .15s;
+  }
+  .card-btn:hover { background: rgba(255,255,255,.09); border-color: rgba(129,140,248,.5); }
+  .card-btn.active { background: rgba(45,212,191,.16); border-color: var(--accent-2); color: #99f6e4; }
+  .card-btn small { font-size: 10.5px; font-weight: 500; color: var(--muted); }
+
+  .shape-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+  .shape-btn {
+    height: 62px;
+    border-radius: 12px;
+    background: rgba(255,255,255,.045);
+    border: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    font-size: 10px;
+    color: #cbd5e1;
+  }
+  .shape-btn:hover { background: rgba(255,255,255,.1); border-color: #818cf8; }
+  .shape-btn svg { width: 24px; height: 24px; }
+
+  .inp {
+    width: 100%;
+    padding: 7px 10px;
+    border-radius: 9px;
+    background: #080c14;
+    border: 1px solid var(--border);
+    color: #f8fafc;
+    font-size: 12.5px;
+    outline: none;
+  }
+  .inp:focus { border-color: #818cf8; }
+
+  .swatch-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .cswatch {
+    width: 24px;
+    height: 24px;
+    border-radius: 7px;
+    border: 2px solid rgba(255,255,255,.22);
+    transition: transform .12s;
+  }
+  .cswatch:hover { transform: scale(1.1); }
+
+  .media-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .media-thumb {
+    aspect-ratio: 1;
+    border-radius: 10px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    background: #0b101b;
+    padding: 4px;
+  }
+  .media-thumb img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .media-thumb:hover { border-color: var(--accent-2); }
+
+  .page-list-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: 11px;
+    background: rgba(255,255,255,.04);
+    border: 1px solid var(--border);
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .page-list-item.active { border-color: var(--accent-2); background: rgba(45,212,191,.12); }
+  .page-list-item .p-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+
+  /* Center Canvas Column */
+  .canvas-column {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    background: #141a28;
+  }
+
+  .props-bar {
+    min-height: 46px;
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 12px;
+    background: #0e1422;
+    border-bottom: 1px solid var(--border);
+    overflow-x: auto;
+    flex-wrap: nowrap;
+  }
+
+  .prop-sep { width: 1px; height: 22px; background: var(--border); margin: 0 2px; flex-shrink: 0; }
+  .prop-group { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; font-size: 12px; }
+  .prop-lbl { font-size: 11px; color: var(--muted); }
+
+  .pbtn {
+    padding: 5px 8px;
+    min-width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    background: rgba(255,255,255,.06);
+    border: 1px solid rgba(255,255,255,.1);
+    color: #e2e8f0;
+    font-size: 12px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    white-space: nowrap;
+  }
+  .pbtn:hover { background: rgba(255,255,255,.13); }
+  .pbtn.on { background: var(--accent-2); border-color: #99f6e4; color: #042f2e; }
+  .pbtn.danger { color: #fda4af; border-color: rgba(244,63,94,.35); background: rgba(244,63,94,.12); }
+
+  .color-dot {
+    width: 28px;
+    height: 28px;
+    padding: 2px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: #0b101b;
+    cursor: pointer;
+  }
+
+  .stage-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    position: relative;
+    background-color: #161d2b;
+    background-image: radial-gradient(rgba(148,163,184,.2) 1px, transparent 1px);
+    background-size: 20px 20px;
+    display: grid;
+    place-items: center;
+    padding: 36px;
+  }
+
+  .stage-shell {
+    position: relative;
+    flex-shrink: 0;
+  }
+
+  .stage-paper {
+    position: relative;
+    transform-origin: top left;
+    background: #ffffff;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    overflow: hidden;
+    user-select: none;
+  }
+
+  .stage-bg-img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: fill;
+    pointer-events: none;
+    display: block;
+  }
+
+   .stage-elements {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    pointer-events: none;
+  }
+  .canva-el {
+    pointer-events: auto;
+  }
+
+
+  .stage-svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 3;
+    pointer-events: none;
+  }
+
+  .stage-draw-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 4;
+    pointer-events: none;
+    touch-action: none;
+  }
+  .stage-draw-overlay.active {
+    pointer-events: auto;
+    cursor: crosshair;
+  }
+
+  .snap-guide-v, .snap-guide-h {
+    position: absolute;
+    z-index: 25;
+    pointer-events: none;
+    display: none;
+  }
+  .snap-guide-v { top: 0; bottom: 0; width: 1px; background: #ec4899; }
+  .snap-guide-h { left: 0; right: 0; height: 1px; background: #ec4899; }
+
+  .canva-el {
+    position: absolute;
+    box-sizing: border-box;
+    cursor: move;
+    touch-action: none;
+  }
+
+  .canva-el.selected {
+    outline: 1.5px solid #6366f1;
+    outline-offset: 1px;
+  }
+
+  .canva-text-inner {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    white-space: pre-wrap;
+    word-break: break-word;
+    line-height: 1.25;
+  }
+
+  .canva-text-editor {
+    width: 100%;
+    height: 100%;
+    border: 0;
+    outline: none;
+    resize: none;
+    background: transparent;
+    padding: 0;
+    margin: 0;
+    line-height: 1.25;
+    overflow: auto;
+  }
+
+  .canva-el img {
+    width: 100%;
+    height: 100%;
+    display: block;
+    object-fit: fill;
+    pointer-events: none;
+  }
+
+  /* Selection Handles */
+  .sel-handles {
+    position: absolute;
+    inset: -2px;
+    pointer-events: none;
+    z-index: 20;
+  }
+  .handle {
+    position: absolute;
+    width: 11px;
+    height: 11px;
+    background: #fff;
+    border: 2px solid #4f46e5;
+    border-radius: 3px;
+    pointer-events: auto;
+    box-shadow: 0 2px 6px rgba(0,0,0,.35);
+  }
+  .handle.nw { top: -5px; left: -5px; cursor: nwse-resize; }
+  .handle.ne { top: -5px; right: -5px; cursor: nesw-resize; }
+  .handle.sw { bottom: -5px; left: -5px; cursor: nesw-resize; }
+  .handle.se { bottom: -5px; right: -5px; cursor: nwse-resize; }
+  .handle.n  { top: -5px; left: 50%; transform: translateX(-50%); cursor: ns-resize; }
+  .handle.s  { bottom: -5px; left: 50%; transform: translateX(-50%); cursor: ns-resize; }
+  .handle.w  { left: -5px; top: 50%; transform: translateY(-50%); cursor: ew-resize; }
+  .handle.e  { right: -5px; top: 50%; transform: translateY(-50%); cursor: ew-resize; }
+  .handle.rot {
+    top: -28px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: #2dd4bf;
+    border-color: #0f172a;
+    cursor: grab;
+  }
+  .handle-rot-line {
+    position: absolute;
+    top: -16px;
+    left: 50%;
+    width: 1.5px;
+    height: 15px;
+    background: #2dd4bf;
+    transform: translateX(-50%);
+    pointer-events: none;
+  }
+
+  .bottom-strip {
+    height: 46px;
+    flex: 0 0 auto;
+    background: #0c1220;
+    border-top: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 12px;
+    overflow-x: auto;
+  }
+
+  .page-chip {
+    padding: 5px 11px;
+    border-radius: 9px;
+    font-size: 12px;
+    font-weight: 600;
+    background: rgba(255,255,255,.05);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .page-chip.active {
+    background: rgba(45,212,191,.16);
+    border-color: var(--accent-2);
+    color: #99f6e4;
+  }
+
+  /* ==================== HTML EDITOR MODE ==================== */
+  .html-sidebar {
+    width: 300px;
+    flex: 0 0 auto;
+    background: var(--panel);
+    border-right: 1px solid var(--border);
+    padding: 14px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .html-main {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    background: #141a28;
+  }
+
+  .html-stage-wrap {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    overflow: hidden;
+  }
+
+  .html-preview-area {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    padding: 18px;
+    overflow: auto;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    background-image: radial-gradient(rgba(148,163,184,.16) 1px, transparent 1px);
+    background-size: 20px 20px;
+  }
+
+  .html-frame-box {
+    width: 100%;
+    height: 100%;
+    min-height: 500px;
+    background: #ffffff;
+    border-radius: 14px;
+    overflow: hidden;
+    box-shadow: 0 22px 55px rgba(0,0,0,.5);
+    border: 1px solid rgba(255,255,255,.15);
+    transition: width .2s ease;
+  }
+
+  #htmlEditorFrame {
+    width: 100%;
+    height: 100%;
+    border: 0;
+    display: block;
+    background: #fff;
+  }
+
+  .html-code-drawer {
+    width: 400px;
+    max-width: 45vw;
+    flex: 0 0 auto;
+    background: #0b101b;
+    border-left: 1px solid var(--border);
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .html-code-drawer textarea {
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    padding: 10px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: #060910;
+    color: #cbd5e1;
+    font-family: Consolas, Monaco, monospace;
+    font-size: 12px;
+    line-height: 1.5;
+    resize: none;
+    outline: none;
+  }
+
+  .inspector-box {
+    padding: 11px;
+    border-radius: 12px;
+    background: rgba(99,102,241,.08);
+    border: 1px solid rgba(99,102,241,.3);
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+
+  .toast {
+    position: fixed;
+    right: 18px;
+    bottom: 58px;
+    z-index: 200;
+    padding: 10px 16px;
+    border-radius: 12px;
+    background: #0f172a;
+    border: 1px solid var(--accent-2);
+    color: #f8fafc;
+    font-size: 12.5px;
+    font-weight: 600;
+    box-shadow: 0 12px 30px rgba(0,0,0,.5);
+    opacity: 0;
+    transform: translateY(10px);
+    transition: .2s;
+    pointer-events: none;
+  }
+  .toast.show { opacity: 1; transform: none; }
+
+  @media (max-width: 920px) {
+    .mode-view { position: relative; }
+    .rail { width: 54px; padding: 8px 4px; }
+    .rail-tab { font-size: 9.5px; padding: 7px 2px; }
+    .sidebar, .html-sidebar {
+      position: absolute;
+      left: 54px;
+      top: 0;
+      bottom: 0;
+      width: min(260px, calc(100vw - 60px));
+      z-index: 25;
+      box-shadow: 12px 0 32px rgba(0, 0, 0, 0.65);
+    }
+    .html-sidebar { left: 0; }
+    .stage-scroll { padding: 14px; }
+    .html-code-drawer {
+      position: absolute;
+      right: 0;
+      top: 0;
+      bottom: 0;
+      width: min(360px, 90vw);
+      max-width: 90vw;
+      z-index: 26;
+    }
+  }
+
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-badge">C</div>
+    <span>Canva Studio</span>
+  </div>
+
+    
+
+
+  <!-- Действия для режима Canva/PDF -->
+  <!-- Действия для режима Canva/PDF -->
+  <div id="canvaTopActions" class="top-actions">
+    <button type="button" class="tbtn primary" id="btnUploadPdf">📄 Загрузить PDF</button>
+    <input type="file" id="inpUploadPdf" accept=".pdf,application/pdf" class="hidden">
+
+    <button type="button" class="tbtn" id="btnImportHtmlToCanva" style="border-color:#2dd4bf;color:#99f6e4;">🌐 Загрузить HTML</button>
+    <input type="file" id="inpImportHtmlToCanva" accept=".html,.htm,text/html" class="hidden">
+
+    <button type="button" class="tbtn" id="btnTopUploadImg">🖼 Картинка</button>
+    <input type="file" id="inpUploadImg" accept="image/*" multiple class="hidden">
+
+
+    <button type="button" class="tbtn good" id="btnExportPdf">💾 Скачать PDF</button>
+    <button type="button" class="tbtn" id="btnExportPng">📸 PNG</button>
+    <button type="button" class="tbtn" id="btnSaveJson" title="Сохранить проект">📁 Сохранить</button>
+    <button type="button" class="tbtn" id="btnLoadJson" title="Открыть сохранённый проект">📂 Открыть</button>
+    <input type="file" id="inpLoadJson" accept=".json,application/json" class="hidden">
+    <button type="button" class="tbtn" id="btnFocusMode" title="Спрятать боковые панели">👁 Панели</button>
+  </div>
+
+  <!-- Действия для режима HTML -->
+  <div id="htmlTopActions" class="top-actions hidden">
+    <button type="button" class="tbtn primary" id="btnLoadHtmlFile">📂 Загрузить HTML</button>
+    <input type="file" id="inpHtmlFile" accept=".html,.htm,text/html" class="hidden">
+
+    <button type="button" class="tbtn" id="btnHtmlUndo" title="Отменить действие">↩ Отмена</button>
+    <button type="button" class="tbtn" id="btnToggleHtmlCode">&lt;/&gt; Код HTML</button>
+    <button type="button" class="tbtn good" id="btnDownloadHtml">💾 Скачать HTML</button>
+    <button type="button" class="tbtn" id="btnPrintHtml">🖨 Печать / PDF</button>
+    <button type="button" class="tbtn" id="btnScreenshotHtml">📸 PNG</button>
+    <button type="button" class="tbtn" id="btnFocusModeHtml">👁 Панели</button>
+  </div>
+</header>
+
+<!-- ==================== РЕЖИМ 1: CANVA И PDF ==================== -->
+<section id="modeCanva" class="mode-view active">
+  <aside class="rail" aria-label="Инструменты Canva">
+    <button type="button" class="rail-tab active" data-tab="pages">
+      <svg viewBox="0 0 24 24"><rect x="4" y="3" width="14" height="18" rx="2"/><path d="M8 7h6M8 11h6M8 15h4"/></svg>
+      <span>PDF / Стр.</span>
+    </button>
+    <button type="button" class="rail-tab" data-tab="text">
+      <svg viewBox="0 0 24 24"><path d="M4 6h16M12 6v14M8 20h8"/></svg>
+      <span>Текст</span>
+    </button>
+    <button type="button" class="rail-tab" data-tab="images">
+      <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 16-5-5-6 6-3-3-4 4"/></svg>
+      <span>Картинки</span>
+    </button>
+    <button type="button" class="rail-tab" data-tab="shapes">
+      <svg viewBox="0 0 24 24"><rect x="3" y="3" width="9" height="9" rx="2"/><circle cx="16.5" cy="16.5" r="4.5"/></svg>
+      <span>Фигуры</span>
+    </button>
+    <button type="button" class="rail-tab" data-tab="draw">
+      <svg viewBox="0 0 24 24"><path d="m4 20 4-1 11-11a2 2 0 0 0-3-3L5 16l-1 4Z"/><path d="m14 7 3 3"/></svg>
+      <span>Рисовать</span>
+    </button>
+    <button type="button" class="rail-tab" data-tab="bg">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18c1.5 0 2-1 2-2s-.5-1.5-1-2 .5-2 2-2h2a4 4 0 0 0 4-4"/></svg>
+      <span>Фон</span>
+    </button>
+  </aside>
+
+  <aside id="canvaSidebar" class="sidebar">
+    <!-- Вкладка: Страницы и PDF -->
+    <div class="tab-pane" data-pane="pages">
+      <div class="sec-title">Работа с PDF и страницами</div>
+      <div class="tool-grid" style="margin-bottom:10px;">
+        <button type="button" class="card-btn" id="btnSidePdf">
+          <span>📄 Открыть PDF</span>
+          <small>Все страницы сразу</small>
+        </button>
+        <button type="button" class="card-btn" id="btnAddBlankPage">
+          <span>➕ Пустой лист</span>
+          <small>Текущий формат</small>
+        </button>
+      </div>
+
+      <div class="sec-title">Размер новой / текущей страницы</div>
+      <div class="tool-grid" style="margin-bottom:12px;">
+        <button type="button" class="card-btn preset-btn" data-w="794" data-h="1123"><span>A4 Книжная</span><small>794 × 1123</small></button>
+        <button type="button" class="card-btn preset-btn" data-w="1123" data-h="794"><span>A4 Альбомная</span><small>1123 × 794</small></button>
+        <button type="button" class="card-btn preset-btn" data-w="1280" data-h="720"><span>Презентация</span><small>16:9 · 1280×720</small></button>
+        <button type="button" class="card-btn preset-btn" data-w="900" data-h="900"><span>Квадрат</span><small>1:1 · 900×900</small></button>
+      </div>
+
+      <div class="sec-title">Список страниц</div>
+      <div id="pagesSidebarList" style="display:flex;flex-direction:column;gap:6px;"></div>
+    </div>
+
+    <!-- Вкладка: Текст -->
+    <div class="tab-pane hidden" data-pane="text">
+      <div class="sec-title">Добавить текст</div>
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        <button type="button" class="card-btn" data-add-text="heading">
+          <span style="font-size:16px;font-weight:900;">Добавить заголовок</span>
+          <small>Крупный жирный текст</small>
+        </button>
+        <button type="button" class="card-btn" data-add-text="subheading">
+          <span style="font-size:14px;font-weight:700;">Добавить подзаголовок</span>
+          <small>Средний текст для заданий</small>
+        </button>
+        <button type="button" class="card-btn" data-add-text="body">
+          <span>Обычный текст</span>
+          <small>Для заметок и объяснений</small>
+        </button>
+        <button type="button" class="card-btn" data-add-text="card">
+          <span style="color:#a5f3fc;">Карточка / Ответ с фоном</span>
+          <small>С цветной плашкой и рамкой</small>
+        </button>
+        <button type="button" class="card-btn" data-add-text="badge">
+          <span style="color:#fde68a;">Яркий стикер-бейдж</span>
+          <small>Выделить правило или баллы</small>
+        </button>
+      </div>
+      <p style="font-size:11.5px;color:var(--muted);line-height:1.5;margin-top:12px;">
+        Совет: дважды кликни по тексту на холсте, чтобы изменить его прямо на месте.
+      </p>
+    </div>
+
+    <!-- Вкладка: Картинки -->
+    <div class="tab-pane hidden" data-pane="images">
+      <div class="sec-title">Загрузка картинок</div>
+      <button type="button" class="tbtn primary" id="btnSideUploadImg" style="width:100%;justify-content:center;margin-bottom:8px;">
+        🖼 Загрузить с компьютера
+      </button>
+      <p style="font-size:11px;color:var(--muted);line-height:1.45;margin:0 0 12px;">
+        Также можно перетащить картинку прямо на холст или вставить скриншот через <b>Ctrl + V</b>!
+      </p>
+      <div class="sec-title">Загруженные в проекте</div>
+      <div id="mediaLibrary" class="media-grid"></div>
+    </div>
+
+    <!-- Вкладка: Фигуры -->
+    <div class="tab-pane hidden" data-pane="shapes">
+      <div class="sec-title">Фигуры и элементы</div>
+      <div class="shape-grid">
+        <button type="button" class="shape-btn" data-add-shape="rect">
+          <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" fill="#6366f1"/></svg>
+          <span>Квадрат</span>
+        </button>
+        <button type="button" class="shape-btn" data-add-shape="rounded">
+          <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="4" fill="#2dd4bf"/></svg>
+          <span>Карточка</span>
+        </button>
+        <button type="button" class="shape-btn" data-add-shape="circle">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="#f59e0b"/></svg>
+          <span>Круг</span>
+        </button>
+        <button type="button" class="shape-btn" data-add-shape="line">
+          <svg viewBox="0 0 24 24"><line x1="3" y1="12" x2="21" y2="12" stroke="#f8fafc" stroke-width="3" stroke-linecap="round"/></svg>
+          <span>Линия</span>
+        </button>
+        <button type="button" class="shape-btn" data-add-shape="arrow">
+          <svg viewBox="0 0 24 24"><path d="M4 12h15m-5-5 5 5-5 5" stroke="#f43f5e" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>Стрелка</span>
+        </button>
+        <button type="button" class="shape-btn" data-add-shape="bubble">
+          <svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4V5Z" fill="#e0e7ff" stroke="#4f46e5" stroke-width="1.6"/></svg>
+          <span>Облачко</span>
+        </button>
+        <button type="button" class="shape-btn" data-add-shape="star">
+          <svg viewBox="0 0 24 24"><polygon points="12,3 14.9,8.8 21.3,9.7 16.6,14.2 17.7,20.6 12,17.6 6.3,20.6 7.4,14.2 2.7,9.7 9.1,8.8" fill="#fbbf24"/></svg>
+          <span>Звезда</span>
+        </button>
+        <button type="button" class="shape-btn" data-add-shape="check">
+          <svg viewBox="0 0 24 24"><path d="M4 13l5 5L20 6" stroke="#22c55e" stroke-width="3.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>Галочка</span>
+        </button>
+        <button type="button" class="shape-btn" data-add-shape="cross">
+          <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" stroke="#ef4444" stroke-width="3.2" stroke-linecap="round"/></svg>
+          <span>Крестик</span>
+        </button>
+      </div>
+      <div style="margin-top:10px;">
+        <button type="button" class="card-btn" data-add-shape="curtain" style="width:100%;">
+          <span>🙈 Закрывашка (Шторка)</span>
+          <small>Скрыть ответ в PDF и сдвигать на уроке</small>
+        </button>
+      </div>
+    </div>
+
+    <!-- Вкладка: Рисование -->
+    <div class="tab-pane hidden" data-pane="draw">
+      <div class="sec-title">Режим курсора и рисования</div>
+      <div class="tool-grid" style="margin-bottom:12px;">
+        <button type="button" class="card-btn active" data-draw-mode="select"><span>🖱 Выбор</span><small>Двигать блоки</small></button>
+        <button type="button" class="card-btn" data-draw-mode="pen"><span>✏️ Карандаш</span><small>Тонкая линия</small></button>
+        <button type="button" class="card-btn" data-draw-mode="marker"><span>🖍 Маркер</span><small>Выделять текст</small></button>
+        <button type="button" class="card-btn" data-draw-mode="eraser"><span>🧽 Ластик</span><small>Стирать штрихи</small></button>
+      </div>
+
+      <div class="sec-title">Цвет рисунка</div>
+      <div class="swatch-row" style="margin-bottom:8px;">
+        <button type="button" class="cswatch draw-swatch" data-color="#ef4444" style="background:#ef4444"></button>
+        <button type="button" class="cswatch draw-swatch" data-color="#3b82f6" style="background:#3b82f6"></button>
+        <button type="button" class="cswatch draw-swatch" data-color="#10b981" style="background:#10b981"></button>
+        <button type="button" class="cswatch draw-swatch" data-color="#facc15" style="background:#facc15"></button>
+        <button type="button" class="cswatch draw-swatch" data-color="#ec4899" style="background:#ec4899"></button>
+        <button type="button" class="cswatch draw-swatch" data-color="#111827" style="background:#111827"></button>
+        <input type="color" id="drawColorInp" value="#ef4444" class="color-dot" title="Свой цвет">
+      </div>
+
+      <div class="sec-title">Толщина: <span id="drawWidthVal">4</span> px</div>
+      <input type="range" id="drawWidthInp" min="1" max="36" value="4" style="width:100%;accent-color:var(--accent-2);">
+
+      <button type="button" class="tbtn danger" id="btnClearDrawings" style="width:100%;justify-content:center;margin-top:12px;">
+        🗑 Очистить рисунки на странице
+      </button>
+    </div>
+
+    <!-- Вкладка: Фон -->
+    <div class="tab-pane hidden" data-pane="bg">
+      <div class="sec-title">Цвет фона страницы</div>
+      <div class="swatch-row" style="margin-bottom:10px;">
+        <button type="button" class="cswatch bg-swatch" data-bg="#ffffff" style="background:#ffffff"></button>
+        <button type="button" class="cswatch bg-swatch" data-bg="#fefce8" style="background:#fefce8"></button>
+        <button type="button" class="cswatch bg-swatch" data-bg="#eff6ff" style="background:#eff6ff"></button>
+        <button type="button" class="cswatch bg-swatch" data-bg="#fdf2f8" style="background:#fdf2f8"></button>
+        <button type="button" class="cswatch bg-swatch" data-bg="#ecfdf5" style="background:#ecfdf5"></button>
+        <button type="button" class="cswatch bg-swatch" data-bg="#0f172a" style="background:#0f172a"></button>
+        <input type="color" id="bgColorInp" value="#ffffff" class="color-dot" title="Свой цвет фона">
+      </div>
+
+      <div class="sec-title">Готовые фоны (градиенты)</div>
+      <div class="tool-grid">
+        <button type="button" class="card-btn bg-swatch" data-bg="linear-gradient(135deg,#e0e7ff,#fdf2f8)" style="background:linear-gradient(135deg,#e0e7ff,#fdf2f8);color:#1e293b;">Нежный</button>
+        <button type="button" class="card-btn bg-swatch" data-bg="linear-gradient(135deg,#dcfce7,#e0f2fe)" style="background:linear-gradient(135deg,#dcfce7,#e0f2fe);color:#1e293b;">Мята</button>
+        <button type="button" class="card-btn bg-swatch" data-bg="linear-gradient(135deg,#fef3c7,#ffedd5)" style="background:linear-gradient(135deg,#fef3c7,#ffedd5);color:#1e293b;">Тёплый</button>
+        <button type="button" class="card-btn bg-swatch" data-bg="linear-gradient(135deg,#1e1b4b,#312e81)" style="background:linear-gradient(135deg,#1e1b4b,#312e81);color:#fff;">Тёмный</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Рабочая область Canva -->
+  <div class="canvas-column">
+    <div id="canvaPropsBar" class="props-bar">
+      <div class="prop-group">
+        <button type="button" class="pbtn" id="btnUndo" title="Отменить (Ctrl+Z)">↩</button>
+        <button type="button" class="pbtn" id="btnRedo" title="Повторить (Ctrl+Y)">↪</button>
+      </div>
+      <div class="prop-sep"></div>
+
+      <!-- Свойства выделенного элемента (показываются динамически) -->
+      <div id="elPropsSection" class="prop-group hidden">
+        <!-- Текстовые -->
+        <div id="textProps" class="prop-group hidden">
+          <select id="propFont" class="inp" style="width:120px;padding:4px 6px;height:28px;">
+            <option value="Inter, sans-serif">Обычный (Sans)</option>
+            <option value="Georgia, serif">Книжный (Serif)</option>
+            <option value="'Comic Sans MS', cursive">Игровой</option>
+            <option value="'Courier New', monospace">Печатный</option>
+          </select>
+          <input type="number" id="propFontSize" class="inp" min="8" max="200" style="width:58px;padding:4px 6px;height:28px;" title="Размер шрифта">
+          <button type="button" class="pbtn" id="propBold" title="Жирный"><b>B</b></button>
+          <button type="button" class="pbtn" id="propItalic" title="Курсив"><i>I</i></button>
+          <button type="button" class="pbtn" id="propAlignL" title="По левому краю">◧</button>
+          <button type="button" class="pbtn" id="propAlignC" title="По центру">◫</button>
+          <button type="button" class="pbtn" id="propAlignR" title="По правому краю">◨</button>
+          <span class="prop-lbl">Текст</span>
+          <input type="color" id="propTextColor" class="color-dot" title="Цвет текста">
+        </div>
+
+        <!-- Заливка, рамка, скругление, прозрачность -->
+        <div id="boxProps" class="prop-group">
+          <span class="prop-lbl">Фон</span>
+          <input type="color" id="propFillColor" class="color-dot" title="Цвет заливки">
+          <button type="button" class="pbtn" id="propFillNone" title="Прозрачный фон">∅</button>
+          <span class="prop-lbl">Рамка</span>
+          <input type="color" id="propStrokeColor" class="color-dot" title="Цвет рамки / линии">
+          <input type="number" id="propStrokeW" class="inp" min="0" max="40" style="width:50px;padding:4px;height:28px;" title="Толщина рамки">
+          <span class="prop-lbl">Радиус</span>
+          <input type="number" id="propRadius" class="inp" min="0" max="200" style="width:50px;padding:4px;height:28px;" title="Скругление углов">
+          <span class="prop-lbl">Прозр.</span>
+          <input type="range" id="propOpacity" min="10" max="100" value="100" style="width:65px;accent-color:var(--accent-2);" title="Прозрачность">
+        </div>
+
+        <div class="prop-sep"></div>
+        <div class="prop-group">
+          <button type="button" class="pbtn" id="propFront" title="На передний план">⬆ Слой</button>
+          <button type="button" class="pbtn" id="propBack" title="На задний план">⬇ Слой</button>
+          <button type="button" class="pbtn" id="propDup" title="Дублировать (Ctrl+D)">⧉</button>
+          <button type="button" class="pbtn danger" id="propDel" title="Удалить (Del)">🗑</button>
+        </div>
+      </div>
+
+      <div id="noSelHint" class="prop-group" style="color:var(--muted);">
+        <span>Кликни на объект или выбери инструмент слева · Картинку можно вставить через Ctrl+V</span>
+      </div>
+
+      <div style="margin-left:auto;" class="prop-group">
+        <button type="button" class="pbtn" id="btnZoomOut">−</button>
+        <span id="zoomLabel" style="min-width:44px;text-align:center;font-variant-numeric:tabular-nums;">100%</span>
+        <button type="button" class="pbtn" id="btnZoomIn">+</button>
+        <button type="button" class="pbtn" id="btnZoomFit">По экрану</button>
+      </div>
+    </div>
+
+    <div id="stageScroll" class="stage-scroll">
+      <div id="stageShell" class="stage-shell">
+        <div id="stagePaper" class="stage-paper">
+          <img id="stageBgImg" class="stage-bg-img hidden" alt="">
+          <div id="stageElements" class="stage-elements"></div>
+          <svg id="stageSvg" class="stage-svg"></svg>
+          <div id="stageDrawOverlay" class="stage-draw-overlay"></div>
+          <div id="snapV" class="snap-guide-v"></div>
+          <div id="snapH" class="snap-guide-h"></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="bottomStrip" class="bottom-strip">
+      <div id="pageChips" style="display:flex;align-items:center;gap:6px;"></div>
+      <button type="button" class="pbtn" id="btnStripAddPage">+ Страница</button>
+      <button type="button" class="pbtn" id="btnStripDupPage">Дублировать</button>
+      <button type="button" class="pbtn danger" id="btnStripDelPage">Удалить</button>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== РЕЖИМ 2: HTML РЕДАКТОР ==================== -->
+<section id="modeHtml" class="mode-view">
+  <aside id="htmlSidebar" class="html-sidebar">
+    <div>
+      <div class="sec-title">Режим работы с HTML</div>
+      <div class="row2">
+        <button type="button" class="tbtn active" id="btnHtmlEditMode" style="justify-content:center;">✏️ Редактировать</button>
+        <button type="button" class="tbtn" id="btnHtmlPlayMode" style="justify-content:center;">▶ Тест / Игра</button>
+      </div>
+    </div>
+
+    <div>
+      <div class="sec-title">Быстрые заготовки</div>
+      <div class="row3">
+        <button type="button" class="pbtn" id="btnHtmlTplBlank" style="height:34px;">Пустой</button>
+        <button type="button" class="pbtn" id="btnHtmlTplSheet" style="height:34px;">Лист</button>
+        <button type="button" class="pbtn" id="btnHtmlTplCard" style="height:34px;">Карточка</button>
+      </div>
+    </div>
+
+    <div>
+      <div class="sec-title">Добавить прямо в HTML</div>
+      <div style="display:flex;flex-direction:column;gap:7px;">
+        <button type="button" class="card-btn" id="btnHtmlAddFloatImg">
+          <span>🖼 Картинка (перетаскиваемая)</span>
+          <small>Ставится в любое место + можно тянуть</small>
+        </button>
+        <input type="file" id="inpHtmlFloatImg" accept="image/*" class="hidden">
+
+        <button type="button" class="card-btn" id="btnHtmlAddFlowImg">
+          <span>📥 Картинка в текст (внутрь)</span>
+          <small>Встаёт обычным блоком в документ</small>
+        </button>
+        <input type="file" id="inpHtmlFlowImg" accept="image/*" class="hidden">
+
+        <button type="button" class="card-btn" id="btnHtmlAddFloatText">
+          <span>T Текстовый блок (перетаскиваемый)</span>
+          <small>Двойной клик — изменить текст</small>
+        </button>
+
+        <button type="button" class="card-btn" id="btnHtmlAddFlowHeading">
+          <span>📝 Заголовок / Абзац в документ</span>
+          <small>Добавится в конец страницы</small>
+        </button>
+
+        <button type="button" class="card-btn" id="btnHtmlAddSticker">
+          <span>🙈 Плашка / Закрывашка / Кнопка</span>
+          <small>Свободный блок поверх HTML</small>
+        </button>
+      </div>
+    </div>
+
+    <!-- Инспектор выбранного HTML-элемента -->
+    <div id="htmlInspector" class="inspector-box hidden">
+      <div style="display:flex;align-items:center;justify-content:space-between;">
+        <span class="sec-title" style="margin:0;color:#c7d2fe;">Выбран: <b id="htmlSelTag">DIV</b></span>
+        <button type="button" class="pbtn" id="btnHtmlEditText">✏ Текст</button>
+      </div>
+
+      <div id="htmlImgTools" class="hidden" style="display:flex;flex-direction:column;gap:6px;">
+        <button type="button" class="tbtn primary" id="btnHtmlReplaceImg" style="justify-content:center;">🔄 Заменить картинку</button>
+        <input type="file" id="inpHtmlReplaceImg" accept="image/*" class="hidden">
+      </div>
+
+      <div class="row2">
+        <label style="font-size:11px;color:var(--muted);">Размер шрифта (px)
+          <input type="number" id="htmlPropFontSize" class="inp" min="8" max="150" style="margin-top:3px;">
+        </label>
+        <label style="font-size:11px;color:var(--muted);">Ширина (px или %)
+          <input type="text" id="htmlPropWidth" class="inp" placeholder="auto / 240px" style="margin-top:3px;">
+        </label>
+      </div>
+
+      <div class="row3">
+        <button type="button" class="pbtn" id="htmlPropBold"><b>B</b></button>
+        <button type="button" class="pbtn" id="htmlPropItalic"><i>I</i></button>
+        <button type="button" class="pbtn" id="htmlPropRadius">Скругл.</button>
+      </div>
+
+      <div class="row3">
+        <button type="button" class="pbtn" id="htmlAlignL">◧</button>
+        <button type="button" class="pbtn" id="htmlAlignC">◫</button>
+        <button type="button" class="pbtn" id="htmlAlignR">◨</button>
+      </div>
+
+      <div style="display:flex;align-items:center;gap:8px;font-size:11px;">
+        <span>Текст</span>
+        <input type="color" id="htmlPropColor" class="color-dot">
+        <span>Фон</span>
+        <input type="color" id="htmlPropBg" class="color-dot">
+        <button type="button" class="pbtn" id="htmlPropBgClear" title="Убрать фон">∅</button>
+      </div>
+
+      <div id="htmlFloatLayerRow" class="row2 hidden">
+        <button type="button" class="pbtn" id="htmlPropFront">⬆ Вперёд</button>
+        <button type="button" class="pbtn" id="htmlPropBack">⬇ Назад</button>
+      </div>
+
+      <div class="row2">
+        <button type="button" class="pbtn" id="htmlPropDup">⧉ Дубль</button>
+        <button type="button" class="pbtn danger" id="htmlPropDel">🗑 Удалить</button>
+      </div>
+    </div>
+
+    <div>
+      <div class="sec-title">Фон загруженной HTML-страницы</div>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <input type="color" id="htmlBodyBg" value="#ffffff" class="color-dot">
+        <button type="button" class="pbtn" id="htmlBodyGrad1" style="background:linear-gradient(135deg,#eef2ff,#fce7f3);color:#1e293b;">Пастель</button>
+        <button type="button" class="pbtn" id="htmlBodyGrad2" style="background:linear-gradient(135deg,#1e1b4b,#312e81);">Тёмный</button>
+      </div>
+    </div>
+  </aside>
+
+  <div class="html-main">
+    <div class="props-bar">
+      <span style="font-size:12px;color:var(--muted);">
+        Клик по элементу — настройка · Двойной клик — правка текста · Вставка картинки: Ctrl+V
+      </span>
+      <div style="margin-left:auto;" class="prop-group">
+        <span class="prop-lbl">Ширина экрана:</span>
+        <button type="button" class="pbtn on html-vp-btn" data-w="100%">100%</button>
+        <button type="button" class="pbtn html-vp-btn" data-w="900px">Планшет</button>
+        <button type="button" class="pbtn html-vp-btn" data-w="430px">Телефон</button>
+      </div>
+    </div>
+
+    <div class="html-stage-wrap">
+      <div class="html-preview-area">
+        <div id="htmlFrameBox" class="html-frame-box">
+          <iframe id="htmlEditorFrame" sandbox="allow-same-origin allow-scripts allow-modals allow-forms"></iframe>
+        </div>
+      </div>
+
+      <div id="htmlCodeDrawer" class="html-code-drawer hidden">
+        <div style="display:flex;align-items:center;justify-content:space-between;">
+          <b style="font-size:12.5px;">Исходный код HTML</b>
+          <button type="button" class="tbtn primary" id="btnApplyHtmlCode">Применить код</button>
+        </div>
+        <textarea id="htmlCodeTextarea" spellcheck="false"></textarea>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div id="toast" class="toast"></div>
+
+<script>
+(() => {
+  "use strict";
+
+  const $ = id => document.getElementById(id);
+  const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
+  const uid = () => "id_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 7);
+
+  let toastTimer = null;
+  function notify(msg) {
+    const t = $("toast");
+    t.textContent = msg;
+    t.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove("show"), 2700);
+  }
+
+  /* ==================== ЗАГРУЗКА БИБЛИОТЕК ПО ТРЕБОВАНИЮ ==================== */
+  const libCache = new Map();
+  function loadScript(url) {
+    if (!libCache.has(url)) {
+      libCache.set(url, new Promise((resolve, reject) => {
+        const s = document.createElement("script");
+        s.src = url;
+        s.onload = resolve;
+        s.onerror = () => reject(new Error("Не удалось загрузить модуль: " + url));
+        document.head.appendChild(s);
+      }));
+    }
+    return libCache.get(url);
+  }
+
+  async function getPdfJs() {
+    await loadScript("https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js");
+    pdfjsLib.GlobalWorkerOptions.workerSrc =
+      "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+    return pdfjsLib;
+  }
+
+  async function getPdfLib() {
+    await loadScript("https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js");
+    return PDFLib;
+  }
+
+  async function getHtmlToImage() {
+    await loadScript("https://cdnjs.cloudflare.com/ajax/libs/html-to-image/1.11.11/html-to-image.min.js");
+    return htmlToImage;
+  }
+
+  function downloadBlob(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  }
+
+  function fileToDataUrl(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(new Error("Ошибка чтения файла"));
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function loadImageMeta(src) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve({ img, width: img.naturalWidth, height: img.naturalHeight });
+      img.onerror = () => reject(new Error("Не удалось открыть картинку"));
+      img.src = src;
+    });
+  }
+
+  function rgbToHex(rgb) {
+    if (!rgb || rgb === "transparent" || rgb === "rgba(0, 0, 0, 0)") return "#ffffff";
+    if (rgb.startsWith("#")) return rgb.length === 7 ? rgb : "#ffffff";
+    const m = rgb.match(/\d+/g);
+    if (!m || m.length < 3) return "#ffffff";
+    return "#" + m.slice(0, 3).map(n => Number(n).toString(16).padStart(2, "0")).join("");
+  }
+
+  /* ==================== ПЕРЕКЛЮЧЕНИЕ РЕЖИМОВ ==================== */
+  let activeMode = "canva";
+
+  document.querySelectorAll(".mode-btn").forEach(btn => {
+    btn.onclick = () => {
+      activeMode = btn.dataset.mode;
+      document.querySelectorAll(".mode-btn").forEach(b => b.classList.toggle("active", b === btn));
+      $("modeCanva").classList.toggle("active", activeMode === "canva");
+      $("modeHtml").classList.toggle("active", activeMode === "html");
+      $("canvaTopActions").classList.toggle("hidden", activeMode !== "canva");
+      $("htmlTopActions").classList.toggle("hidden", activeMode !== "html");
+      if (activeMode === "canva") fitZoom();
+    };
+  });
+
+  function toggleFocusMode() {
+    document.body.classList.toggle("focus-mode");
+    if (activeMode === "canva") requestAnimationFrame(fitZoom);
+  }
+  $("btnFocusMode").onclick = toggleFocusMode;
+  $("btnFocusModeHtml").onclick = toggleFocusMode;
+
+  /* ============================================================================
+     РЕЖИМ 1: CANVA И PDF СТУДИЯ
+  ============================================================================ */
+  const pdfSources = new Map(); // sourceId -> { id, name, bytes: Uint8Array }
+  const mediaImages = []; // { id, name, src, w, h }
+
+  const project = {
+    pages: [],
+    currentIndex: 0,
+    zoom: 1,
+    autoFit: true,
+    drawMode: "select", // select | pen | marker | eraser
+    drawColor: "#ef4444",
+    drawWidth: 4,
+    selectedId: null
+  };
+
+  function createBlankPage(width = 794, height = 1123, name = null) {
+    return {
+      id: uid(),
+      name: name || ("Страница " + (project.pages.length + 1)),
+      width,
+      height,
+      background: "#ffffff",
+      pdfRef: null, // { sourceId, pageIndex, renderUrl }
+      elements: [],
+      history: [],
+      redo: []
+    };
+  }
+
+  const currentPage = () => project.pages[project.currentIndex];
+
+  function pushHistory(page = currentPage()) {
+    if (!page) return;
+    page.history.push(JSON.stringify({
+      width: page.width,
+      height: page.height,
+      background: page.background,
+      elements: page.elements
+    }));
+    if (page.history.length > 45) page.history.shift();
+    page.redo = [];
+    updateUndoButtons();
+  }
+
+  function undoPage() {
+    const p = currentPage();
+    if (!p || !p.history.length) return;
+    p.redo.push(JSON.stringify({
+      width: p.width, height: p.height, background: p.background, elements: p.elements
+    }));
+    const prev = JSON.parse(p.history.pop());
+    p.width = prev.width;
+    p.height = prev.height;
+    p.background = prev.background;
+    p.elements = prev.elements;
+    project.selectedId = null;
+    renderAllCanva();
+  }
+
+  function redoPage() {
+    const p = currentPage();
+    if (!p || !p.redo.length) return;
+    p.history.push(JSON.stringify({
+      width: p.width, height: p.height, background: p.background, elements: p.elements
+    }));
+    const next = JSON.parse(p.redo.pop());
+    p.width = next.width;
+    p.height = next.height;
+    p.background = next.background;
+    p.elements = next.elements;
+    project.selectedId = null;
+    renderAllCanva();
+  }
+
+  function updateUndoButtons() {
+    const p = currentPage();
+    $("btnUndo").disabled = !p || !p.history.length;
+    $("btnRedo").disabled = !p || !p.redo.length;
+  }
+
+  $("btnUndo").onclick = undoPage;
+  $("btnRedo").onclick = redoPage;
+
+  /* Левые вкладки Canva */
+  document.querySelectorAll(".rail-tab").forEach(tab => {
+    tab.onclick = () => {
+      const target = tab.dataset.tab;
+      const sb = $("canvaSidebar");
+      const alreadyActive = tab.classList.contains("active") && !sb.classList.contains("collapsed");
+      if (alreadyActive) {
+        sb.classList.add("collapsed");
+        fitZoom();
+        return;
+      }
+      sb.classList.remove("collapsed");
+      document.querySelectorAll(".rail-tab").forEach(t => t.classList.toggle("active", t === tab));
+      document.querySelectorAll(".tab-pane").forEach(p => {
+        p.classList.toggle("hidden", p.dataset.pane !== target);
+      });
+      fitZoom();
+    };
+  });
+
+  /* Масштаб холста */
+  function applyZoom() {
+    const p = currentPage();
+    if (!p) return;
+    const z = project.zoom;
+    $("stageShell").style.width = Math.round(p.width * z) + "px";
+    $("stageShell").style.height = Math.round(p.height * z) + "px";
+    const paper = $("stagePaper");
+    paper.style.width = p.width + "px";
+    paper.style.height = p.height + "px";
+    paper.style.transform = `scale(${z})`;
+    $("zoomLabel").textContent = Math.round(z * 100) + "%";
+  }
+
+  function fitZoom() {
+    const p = currentPage();
+    const scroll = $("stageScroll");
+    if (!p || !scroll.clientWidth || !scroll.clientHeight) return;
+    const pad = 76;
+    const zx = (scroll.clientWidth - pad) / p.width;
+    const zy = (scroll.clientHeight - pad) / p.height;
+    project.zoom = clamp(Math.min(zx, zy, 1.3), 0.15, 2.5);
+    project.autoFit = true;
+    applyZoom();
+  }
+
+  $("btnZoomIn").onclick = () => { project.autoFit = false; project.zoom = clamp(project.zoom * 1.15, 0.15, 3); applyZoom(); };
+  $("btnZoomOut").onclick = () => { project.autoFit = false; project.zoom = clamp(project.zoom / 1.15, 0.15, 3); applyZoom(); };
+  $("btnZoomFit").onclick = fitZoom;
+  window.addEventListener("resize", () => { if (project.autoFit && activeMode === "canva") fitZoom(); });
+
+  /* Рендер страниц и списка */
+  function renderPagesUI() {
+    const side = $("pagesSidebarList");
+    const strip = $("pageChips");
+    side.replaceChildren();
+    strip.replaceChildren();
+
+    project.pages.forEach((p, idx) => {
+      const isCur = idx === project.currentIndex;
+
+      // В боковой панели
+      const item = document.createElement("div");
+      item.className = "page-list-item" + (isCur ? " active" : "");
+      item.innerHTML = `<span style="color:var(--muted);font-weight:800;">${idx + 1}</span>
+        <span class="p-name"></span>
+        <span style="font-size:10px;color:var(--muted);">${p.pdfRef ? "PDF" : `${p.width}×${p.height}`}</span>`;
+      item.querySelector(".p-name").textContent = p.name;
+      item.onclick = () => switchPage(idx);
+      side.appendChild(item);
+
+      // В нижней полоске
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "page-chip" + (isCur ? " active" : "");
+      chip.textContent = (idx + 1) + ". " + (p.pdfRef ? "PDF" : "Лист");
+      chip.onclick = () => switchPage(idx);
+      strip.appendChild(chip);
+    });
+  }
+
+  function switchPage(idx) {
+    if (idx < 0 || idx >= project.pages.length) return;
+    commitInlineTextEditor();
+    project.currentIndex = idx;
+    project.selectedId = null;
+    renderAllCanva();
+    if (project.autoFit) fitZoom();
+  }
+
+  function addBlankPage(w, h) {
+    const ref = currentPage();
+    const page = createBlankPage(w || ref?.width || 794, h || ref?.height || 1123);
+    project.pages.splice(project.currentIndex + 1, 0, page);
+    switchPage(project.currentIndex + 1);
+    notify("Добавлена пустая страница");
+  }
+
+  $("btnAddBlankPage").onclick = () => addBlankPage();
+  $("btnStripAddPage").onclick = () => addBlankPage();
+
+  $("btnStripDupPage").onclick = () => {
+    const p = currentPage();
+    if (!p) return;
+    const copy = {
+      id: uid(),
+      name: p.name + " (копия)",
+      width: p.width,
+      height: p.height,
+      background: p.background,
+      pdfRef: p.pdfRef ? { ...p.pdfRef } : null,
+      elements: JSON.parse(JSON.stringify(p.elements)),
+      history: [],
+      redo: []
+    };
+    project.pages.splice(project.currentIndex + 1, 0, copy);
+    switchPage(project.currentIndex + 1);
+    notify("Страница дублирована");
+  };
+
+  $("btnStripDelPage").onclick = () => {
+    if (project.pages.length <= 1) {
+      notify("Нельзя удалить единственную страницу");
+      return;
+    }
+    project.pages.splice(project.currentIndex, 1);
+    project.currentIndex = clamp(project.currentIndex, 0, project.pages.length - 1);
+    project.selectedId = null;
+    renderAllCanva();
+    if (project.autoFit) fitZoom();
+  };
+
+  document.querySelectorAll(".preset-btn").forEach(btn => {
+    btn.onclick = () => {
+      const p = currentPage();
+      if (!p) return;
+      pushHistory(p);
+      p.width = Number(btn.dataset.w);
+      p.height = Number(btn.dataset.h);
+      renderAllCanva();
+      fitZoom();
+    };
+  });
+
+  /* Смена фона */
+  function setPageBg(bg) {
+    const p = currentPage();
+    if (!p) return;
+    pushHistory(p);
+    p.background = bg;
+    renderStagePaper();
+  }
+  document.querySelectorAll(".bg-swatch").forEach(b => {
+    b.onclick = () => setPageBg(b.dataset.bg);
+  });
+  $("bgColorInp").oninput = e => setPageBg(e.target.value);
+
+  /* ==================== ЗАГРУЗКА PDF В CANVA ==================== */
+  async function importPdfFile(file) {
+    try {
+      notify("Загрузка PDF...");
+      const pdfjs = await getPdfJs();
+      const buffer = await file.arrayBuffer();
+      const bytes = new Uint8Array(buffer);
+      const sourceId = uid();
+      pdfSources.set(sourceId, { id: sourceId, name: file.name, bytes });
+
+      const pdfDoc = await pdfjs.getDocument({ data: bytes.slice() }).promise;
+      const total = pdfDoc.numPages;
+
+      const importedPages = [];
+      for (let num = 1; num <= total; num++) {
+        notify(`Обработка PDF: стр. ${num} из ${total}...`);
+        const page = await pdfDoc.getPage(num);
+        const vp1 = page.getViewport({ scale: 1 });
+        const longSide = Math.max(vp1.width, vp1.height);
+        const logicalScale = clamp(1080 / longSide, 0.8, 2.2);
+        const logicalVp = page.getViewport({ scale: logicalScale });
+
+        const renderScale = logicalScale * 2; // 2x качество для экрана
+        const renderVp = page.getViewport({ scale: renderScale });
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.round(renderVp.width);
+        canvas.height = Math.round(renderVp.height);
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        await page.render({ canvasContext: ctx, viewport: renderVp }).promise;
+
+        importedPages.push({
+          id: uid(),
+          name: `${file.name.replace(/\.pdf$/i, "")} · ${num}`,
+          width: Math.round(logicalVp.width),
+          height: Math.round(logicalVp.height),
+          background: "#ffffff",
+          pdfRef: {
+            sourceId,
+            pageIndex: num - 1,
+            renderUrl: canvas.toDataURL("image/png")
+          },
+          elements: [],
+          history: [],
+          redo: []
+        });
+      }
+
+      // Если текущая страница — единственная чистая, заменяем её; иначе вставляем после текущей
+      const cur = currentPage();
+      const isEmptyStarter =
+        project.pages.length === 1 &&
+        !cur.pdfRef &&
+        cur.elements.length === 0 &&
+        cur.background === "#ffffff";
+
+      if (isEmptyStarter) {
+        project.pages = importedPages;
+        project.currentIndex = 0;
+      } else {
+        project.pages.splice(project.currentIndex + 1, 0, ...importedPages);
+        project.currentIndex += 1;
+      }
+
+      project.selectedId = null;
+      renderAllCanva();
+      fitZoom();
+      notify(`Загружено страниц из PDF: ${total}`);
+    } catch (err) {
+      console.error(err);
+      notify("Ошибка загрузки PDF: " + err.message);
+    }
+  }
+
+  $("btnUploadPdf").onclick = () => $("inpUploadPdf").click();
+  $("btnSidePdf").onclick = () => $("inpUploadPdf").click();
+  $("inpUploadPdf").onchange = e => {
+    const file = e.target.files[0];
+    if (file) importPdfFile(file);
+    e.target.value = "";
+  };
+
+  /* ==================== ДОБАВЛЕНИЕ ЭЛЕМЕНТОВ В CANVA ==================== */
+  function addElementToPage(el) {
+    const p = currentPage();
+    if (!p) return;
+    pushHistory(p);
+    p.elements.push(el);
+    project.selectedId = el.id;
+    setDrawMode("select");
+    renderStagePaper();
+    updatePropsBar();
+  }
+
+  function addTextPreset(type) {
+    const p = currentPage();
+    if (!p) return;
+    const cx = Math.round(p.width / 2);
+    const cy = Math.round(p.height / 2);
+    const base = {
+      id: uid(),
+      type: "text",
+      rotation: 0,
+      opacity: 1,
+      fontFamily: "Inter, sans-serif",
+      fontStyle: "normal",
+      textAlign: "center",
+      bgColor: "transparent",
+      borderColor: "transparent",
+      borderWidth: 0,
+      borderRadius: 0,
+      padding: 8
+    };
+
+    if (type === "heading") {
+      addElementToPage({ ...base, text: "Заголовок урока", fontSize: 42, fontWeight: "bold", color: "#0f172a", x: cx - 220, y: cy - 45, width: 440, height: 80 });
+    } else if (type === "subheading") {
+      addElementToPage({ ...base, text: "Подзаголовок или задание", fontSize: 26, fontWeight: "bold", color: "#334155", x: cx - 200, y: cy - 35, width: 400, height: 64 });
+    } else if (type === "body") {
+      addElementToPage({ ...base, text: "Введите ваш текст здесь.\nДвойной клик для правки.", fontSize: 19, fontWeight: "normal", color: "#1e293b", textAlign: "left", x: cx - 180, y: cy - 45, width: 360, height: 85 });
+    } else if (type === "card") {
+      addElementToPage({ ...base, text: "Ответ или правило", fontSize: 20, fontWeight: "bold", color: "#0f172a", bgColor: "#e0e7ff", borderColor: "#6366f1", borderWidth: 2, borderRadius: 14, padding: 14, x: cx - 160, y: cy - 40, width: 320, height: 76 });
+    } else if (type === "badge") {
+      addElementToPage({ ...base, text: "★ ВАЖНО!", fontSize: 20, fontWeight: "bold", color: "#78350f", bgColor: "#fde68a", borderColor: "#f59e0b", borderWidth: 2, borderRadius: 99, padding: 10, x: cx - 110, y: cy - 28, width: 220, height: 54 });
+    }
+  }
+
+  document.querySelectorAll("[data-add-text]").forEach(btn => {
+    btn.onclick = () => addTextPreset(btn.dataset.addText);
+  });
+
+  /* Картинки */
+  async function addImageFromDataUrl(src, name = "image") {
+    const meta = await loadImageMeta(src);
+    if (!mediaImages.some(m => m.src === src)) {
+      mediaImages.unshift({ id: uid(), name, src, w: meta.width, h: meta.height });
+      renderMediaLibrary();
+    }
+    const p = currentPage();
+    if (!p) return;
+    const maxW = Math.min(p.width * 0.65, 420);
+    const scale = Math.min(1, maxW / meta.width);
+    const w = Math.max(40, Math.round(meta.width * scale));
+    const h = Math.max(40, Math.round(meta.height * scale));
+    addElementToPage({
+      id: uid(),
+      type: "image",
+      src,
+      x: Math.round((p.width - w) / 2),
+      y: Math.round((p.height - h) / 2),
+      width: w,
+      height: h,
+      rotation: 0,
+      opacity: 1,
+      borderColor: "transparent",
+      borderWidth: 0,
+      borderRadius: 0
+    });
+  }
+
+  function renderMediaLibrary() {
+    const box = $("mediaLibrary");
+    box.replaceChildren();
+    mediaImages.forEach(item => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "media-thumb";
+      btn.title = "Нажми, чтобы добавить на страницу";
+      const img = document.createElement("img");
+      img.src = item.src;
+      btn.appendChild(img);
+      btn.onclick = () => addImageFromDataUrl(item.src, item.name);
+      box.appendChild(btn);
+    });
+  }
+
+  $("btnTopUploadImg").onclick = () => $("inpUploadImg").click();
+  $("btnSideUploadImg").onclick = () => $("inpUploadImg").click();
+  $("inpUploadImg").onchange = async e => {
+    for (const file of e.target.files) {
+      if (file.type.startsWith("image/")) {
+        const dataUrl = await fileToDataUrl(file);
+        await addImageFromDataUrl(dataUrl, file.name);
+      }
+    }
+    e.target.value = "";
+  };
+
+  /* Фигуры */
+  function addShapePreset(shapeType) {
+    const p = currentPage();
+    if (!p) return;
+    const cx = Math.round(p.width / 2);
+    const cy = Math.round(p.height / 2);
+    const presets = {
+      rect:    { width: 200, height: 140, fill: "#6366f1", stroke: "transparent", strokeWidth: 0, borderRadius: 0 },
+      rounded: { width: 240, height: 130, fill: "#ccfbf1", stroke: "#14b8a6", strokeWidth: 3, borderRadius: 18 },
+      circle:  { width: 150, height: 150, fill: "#f59e0b", stroke: "transparent", strokeWidth: 0, borderRadius: 0 },
+      line:    { width: 240, height: 28,  fill: "transparent", stroke: "#0f172a", strokeWidth: 4, borderRadius: 0 },
+      arrow:   { width: 240, height: 48,  fill: "transparent", stroke: "#f43f5e", strokeWidth: 4, borderRadius: 0 },
+      bubble:  { width: 240, height: 150, fill: "#eef2ff", stroke: "#4f46e5", strokeWidth: 3, borderRadius: 0 },
+      star:    { width: 120, height: 120, fill: "#fbbf24", stroke: "#d97706", strokeWidth: 2, borderRadius: 0 },
+      check:   { width: 90,  height: 90,  fill: "transparent", stroke: "#22c55e", strokeWidth: 8, borderRadius: 0 },
+      cross:   { width: 90,  height: 90,  fill: "transparent", stroke: "#ef4444", strokeWidth: 8, borderRadius: 0 },
+      curtain: { width: 260, height: 70,  fill: "#1e293b", stroke: "#6366f1", strokeWidth: 2, borderRadius: 10 }
+    };
+    const cfg = presets[shapeType] || presets.rect;
+    addElementToPage({
+      id: uid(),
+      type: "shape",
+      shapeType,
+      x: cx - Math.round(cfg.width / 2),
+      y: cy - Math.round(cfg.height / 2),
+      rotation: 0,
+      opacity: 1,
+      ...cfg
+    });
+  }
+
+  document.querySelectorAll("[data-add-shape]").forEach(btn => {
+    btn.onclick = () => addShapePreset(btn.dataset.addShape);
+  });
+
+  /* ==================== РИСОВАНИЕ НА CANVA ==================== */
+  function setDrawMode(mode) {
+    project.drawMode = mode;
+    document.querySelectorAll("[data-draw-mode]").forEach(b => {
+      b.classList.toggle("active", b.dataset.drawMode === mode);
+    });
+    const ov = $("stageDrawOverlay");
+    ov.classList.toggle("active", mode !== "select");
+    if (mode !== "select") {
+      project.selectedId = null;
+      renderStagePaper();
+      updatePropsBar();
+    }
+  }
+
+  document.querySelectorAll("[data-draw-mode]").forEach(b => {
+    b.onclick = () => setDrawMode(b.dataset.drawMode);
+  });
+  document.querySelectorAll(".draw-swatch").forEach(b => {
+    b.onclick = () => {
+      project.drawColor = b.dataset.color;
+      $("drawColorInp").value = b.dataset.color;
+    };
+  });
+  $("drawColorInp").oninput = e => { project.drawColor = e.target.value; };
+  $("drawWidthInp").oninput = e => {
+    project.drawWidth = Number(e.target.value);
+    $("drawWidthVal").textContent = e.target.value;
+  };
+  $("btnClearDrawings").onclick = () => {
+    const p = currentPage();
+    if (!p) return;
+    if (!p.elements.some(e => e.type === "path")) return;
+    pushHistory(p);
+    p.elements = p.elements.filter(e => e.type !== "path");
+    renderStagePaper();
+    notify("Рисунки очищены");
+  };
+
+  /* Векторные формы для DOM SVG */
+  function shapeSvgMarkup(el) {
+    const w = Math.max(1, el.width);
+    const h = Math.max(1, el.height);
+    const fill = el.fill || "transparent";
+    const stroke = el.stroke || "transparent";
+    const sw = Number(el.strokeWidth) || 0;
+    const pad = Math.max(4, sw);
+
+    if (el.shapeType === "rect" || el.shapeType === "rounded" || el.shapeType === "curtain") {
+      const r = el.borderRadius || 0;
+      const extra = el.shapeType === "curtain"
+        ? `<text x="50%" y="54%" text-anchor="middle" dominant-baseline="middle" fill="#94a3b8" font-size="14" font-weight="bold">🙈 Скрыто</text>`
+        : "";
+      return `<svg width="100%" height="100%" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
+        <rect x="${sw/2}" y="${sw/2}" width="${Math.max(1, w-sw)}" height="${Math.max(1, h-sw)}" rx="${r}" ry="${r}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
+        ${extra}
+      </svg>`;
+    }
+    if (el.shapeType === "circle") {
+      return `<svg width="100%" height="100%" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
+        <ellipse cx="${w/2}" cy="${h/2}" rx="${Math.max(1, (w-sw)/2)}" ry="${Math.max(1, (h-sw)/2)}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
+      </svg>`;
+    }
+    if (el.shapeType === "line") {
+      return `<svg width="100%" height="100%" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
+        <line x1="${pad}" y1="${h/2}" x2="${Math.max(pad, w-pad)}" y2="${h/2}" stroke="${stroke}" stroke-width="${Math.max(2, sw)}" stroke-linecap="round"/>
+      </svg>`;
+    }
+    if (el.shapeType === "arrow") {
+      const x1 = pad, x2 = Math.max(pad + 10, w - pad), cy = h / 2;
+      const head = clamp(Math.min(h * 0.42, (x2 - x1) * 0.35), 10, 34);
+      return `<svg width="100%" height="100%" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
+        <line x1="${x1}" y1="${cy}" x2="${x2}" y2="${cy}" stroke="${stroke}" stroke-width="${Math.max(2, sw)}" stroke-linecap="round"/>
+        <polyline points="${x2-head},${cy-head} ${x2},${cy} ${x2-head},${cy+head}" fill="none" stroke="${stroke}" stroke-width="${Math.max(2, sw)}" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>`;
+    }
+    if (el.shapeType === "bubble") {
+      const tw = Math.min(34, w * 0.2), th = Math.min(28, h * 0.22);
+      const bh = h - th - sw / 2;
+      return `<svg width="100%" height="100%" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
+        <path d="M ${sw/2+14} ${sw/2} H ${w-sw/2-14} Q ${w-sw/2} ${sw/2} ${w-sw/2} ${sw/2+14} V ${bh-14} Q ${w-sw/2} ${bh} ${w-sw/2-14} ${bh} H ${sw/2+24+tw} L ${sw/2+14} ${h-sw/2} V ${bh} H ${sw/2+14} Q ${sw/2} ${bh} ${sw/2} ${bh-14} V ${sw/2+14} Q ${sw/2} ${sw/2} ${sw/2+14} ${sw/2} Z"
+          fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/>
+      </svg>`;
+    }
+    if (el.shapeType === "star") {
+      const cx = w / 2, cy = h / 2, rx = (w - sw * 2) / 2, ry = (h - sw * 2) / 2;
+      const pts = [];
+      for (let i = 0; i < 10; i++) {
+        const ang = -Math.PI / 2 + i * Math.PI / 5;
+        const r = i % 2 === 0 ? 1 : 0.44;
+        pts.push(`${(cx + Math.cos(ang) * rx * r).toFixed(1)},${(cy + Math.sin(ang) * ry * r).toFixed(1)}`);
+      }
+      return `<svg width="100%" height="100%" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
+        <polygon points="${pts.join(" ")}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/>
+      </svg>`;
+    }
+    if (el.shapeType === "check") {
+      return `<svg width="100%" height="100%" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
+        <polyline points="${w*0.16},${h*0.54} ${w*0.42},${h*0.80} ${w*0.85},${h*0.20}" fill="none" stroke="${stroke}" stroke-width="${Math.max(3, sw)}" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>`;
+    }
+    if (el.shapeType === "cross") {
+      return `<svg width="100%" height="100%" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
+        <line x1="${w*0.2}" y1="${h*0.2}" x2="${w*0.8}" y2="${h*0.8}" stroke="${stroke}" stroke-width="${Math.max(3, sw)}" stroke-linecap="round"/>
+        <line x1="${w*0.8}" y1="${h*0.2}" x2="${w*0.2}" y2="${h*0.8}" stroke="${stroke}" stroke-width="${Math.max(3, sw)}" stroke-linecap="round"/>
+      </svg>`;
+    }
+    return "";
+  }
+
+  let inlineEditor = null;
+  function commitInlineTextEditor() {
+    if (!inlineEditor) return;
+    const { el, textarea } = inlineEditor;
+    inlineEditor = null;
+    const nextText = textarea.value;
+    if (nextText !== el.text) {
+      pushHistory();
+      el.text = nextText;
+    }
+    renderStagePaper();
+    updatePropsBar();
+  }
+
+  /* Рендер содержимого холста */
+  function renderStagePaper() {
+    const p = currentPage();
+    if (!p) return;
+
+    const paper = $("stagePaper");
+    paper.style.background = p.background || "#ffffff";
+
+    const bgImg = $("stageBgImg");
+    if (p.pdfRef?.renderUrl) {
+      bgImg.src = p.pdfRef.renderUrl;
+      bgImg.classList.remove("hidden");
+    } else {
+      bgImg.src = "";
+      bgImg.classList.add("hidden");
+    }
+    let htmlLayer = paper.querySelector(".html-canva-sheet");
+    if (p.htmlLayer) {
+      if (!htmlLayer) {
+        htmlLayer = document.createElement("div");
+        htmlLayer.className = "html-canva-sheet";
+        paper.insertBefore(htmlLayer, $("stageElements"));
+      }
+          htmlLayer.style.cssText = "position:absolute;inset:0;width:100%;height:100%;z-index:1;overflow:visible;" + (p.htmlLayer.bodyStyle || "");
+
+      htmlLayer.replaceChildren();
+
+      if (p.htmlLayer.css) {
+        const stNode = document.createElement("style");
+        stNode.textContent = p.htmlLayer.css;
+        htmlLayer.appendChild(stNode);
+      }
+
+          const contentBox = document.createElement("div");
+        contentBox.style.cssText = "width:100%;min-height:100%;box-sizing:border-box;";
+
+
+      contentBox.innerHTML = p.htmlLayer.bodyHtml;
+      htmlLayer.appendChild(contentBox);
+
+      contentBox.querySelectorAll("h1,h2,h3,h4,p,li,span,div,td,th,button,label,strong,b").forEach(node => {
+        if (node.children.length === 0 && node.textContent.trim()) {
+          node.style.cursor = "text";
+          node.ondblclick = ev => {
+            ev.stopPropagation();
+            node.contentEditable = "true";
+            node.style.outline = "2px dashed #6366f1";
+            node.focus();
+            node.onblur = () => {
+              node.removeAttribute("contenteditable");
+              node.style.outline = "";
+              p.htmlLayer.bodyHtml = contentBox.innerHTML;
+            };
+          };
+        }
+      });
+    } else if (htmlLayer) {
+      htmlLayer.remove();
+    }
+
+    const elsBox = $("stageElements");
+    const svgBox = $("stageSvg");
+    elsBox.replaceChildren();
+    svgBox.setAttribute("viewBox", `0 0 ${p.width} ${p.height}`);
+    svgBox.replaceChildren();
+
+    p.elements.forEach(el => {
+      if (el.type === "path") {
+        if (!el.points || el.points.length === 0) return;
+        const d = el.points.map((pt, i) => `${i === 0 ? "M" : "L"}${pt.x.toFixed(1)},${pt.y.toFixed(1)}`).join(" ");
+        const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        path.setAttribute("d", d + (el.points.length === 1 ? " l 0.1,0.1" : ""));
+        path.setAttribute("fill", "none");
+        path.setAttribute("stroke", el.color);
+        path.setAttribute("stroke-width", el.size);
+        path.setAttribute("stroke-linecap", "round");
+        path.setAttribute("stroke-linejoin", "round");
+        path.setAttribute("opacity", el.opacity);
+        svgBox.appendChild(path);
+        return;
+      }
+
+      const wrap = document.createElement("div");
+      wrap.className = "canva-el" + (el.id === project.selectedId ? " selected" : "");
+      wrap.dataset.id = el.id;
+      wrap.style.left = el.x + "px";
+      wrap.style.top = el.y + "px";
+      wrap.style.width = el.width + "px";
+      wrap.style.height = el.height + "px";
+      wrap.style.opacity = el.opacity ?? 1;
+      wrap.style.transform = `rotate(${el.rotation || 0}deg)`;
+
+      if (el.type === "text") {
+        wrap.style.background = el.bgColor || "transparent";
+        wrap.style.border = el.borderWidth ? `${el.borderWidth}px solid ${el.borderColor || "#000"}` : "none";
+        wrap.style.borderRadius = (el.borderRadius || 0) + "px";
+        wrap.style.padding = (el.padding || 0) + "px";
+
+        const inner = document.createElement("div");
+        inner.className = "canva-text-inner";
+        inner.style.fontFamily = el.fontFamily || "Inter, sans-serif";
+        inner.style.fontSize = (el.fontSize || 20) + "px";
+        inner.style.fontWeight = el.fontWeight || "normal";
+        inner.style.fontStyle = el.fontStyle || "normal";
+        inner.style.textAlign = el.textAlign || "left";
+        inner.style.color = el.color || "#0f172a";
+        inner.textContent = el.text;
+        wrap.appendChild(inner);
+
+        wrap.ondblclick = e => {
+          e.stopPropagation();
+          startInlineTextEdit(el, wrap, inner);
+        };
+      } else if (el.type === "image") {
+        wrap.style.border = el.borderWidth ? `${el.borderWidth}px solid ${el.borderColor || "#000"}` : "none";
+        wrap.style.borderRadius = (el.borderRadius || 0) + "px";
+        wrap.style.overflow = "hidden";
+        const img = document.createElement("img");
+        img.src = el.src;
+        wrap.appendChild(img);
+      } else if (el.type === "shape") {
+        wrap.innerHTML = shapeSvgMarkup(el);
+      }
+
+      if (el.id === project.selectedId) {
+        const handles = document.createElement("div");
+        handles.className = "sel-handles";
+        handles.innerHTML = `
+          <div class="handle-rot-line"></div>
+          <div class="handle rot" data-handle="rot" title="Повернуть"></div>
+          <div class="handle nw" data-handle="nw"></div>
+          <div class="handle ne" data-handle="ne"></div>
+          <div class="handle sw" data-handle="sw"></div>
+          <div class="handle se" data-handle="se"></div>
+          <div class="handle n" data-handle="n"></div>
+          <div class="handle s" data-handle="s"></div>
+          <div class="handle w" data-handle="w"></div>
+          <div class="handle e" data-handle="e"></div>
+        `;
+        wrap.appendChild(handles);
+      }
+
+      elsBox.appendChild(wrap);
+    });
+
+    applyZoom();
+  }
+
+  function startInlineTextEdit(el, wrap, inner) {
+    commitInlineTextEditor();
+    inner.replaceChildren();
+    const ta = document.createElement("textarea");
+    ta.className = "canva-text-editor";
+    ta.value = el.text;
+    ta.style.fontFamily = el.fontFamily || "Inter, sans-serif";
+    ta.style.fontSize = (el.fontSize || 20) + "px";
+    ta.style.fontWeight = el.fontWeight || "normal";
+    ta.style.fontStyle = el.fontStyle || "normal";
+    ta.style.textAlign = el.textAlign || "left";
+    ta.style.color = el.color || "#0f172a";
+    inner.appendChild(ta);
+    inlineEditor = { el, textarea: ta };
+    ta.focus();
+    ta.select();
+    ta.addEventListener("pointerdown", e => e.stopPropagation());
+    ta.addEventListener("blur", commitInlineTextEditor);
+    ta.addEventListener("keydown", e => {
+      e.stopPropagation();
+      if (e.key === "Escape") commitInlineTextEditor();
+      if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) commitInlineTextEditor();
+    });
+  }
+
+  function getSelectedEl() {
+    const p = currentPage();
+    if (!p || !project.selectedId) return null;
+    return p.elements.find(e => e.id === project.selectedId) || null;
+  }
+
+  /* Контекстная панель свойств */
+  function updatePropsBar() {
+    const el = getSelectedEl();
+    const sec = $("elPropsSection");
+    const hint = $("noSelHint");
+    if (!el) {
+      sec.classList.add("hidden");
+      hint.classList.remove("hidden");
+      return;
+    }
+    sec.classList.remove("hidden");
+    hint.classList.add("hidden");
+
+    const isText = el.type === "text";
+    $("textProps").classList.toggle("hidden", !isText);
+
+    if (isText) {
+      $("propFont").value = el.fontFamily || "Inter, sans-serif";
+      $("propFontSize").value = el.fontSize || 20;
+      $("propBold").classList.toggle("on", el.fontWeight === "bold");
+      $("propItalic").classList.toggle("on", el.fontStyle === "italic");
+      $("propAlignL").classList.toggle("on", el.textAlign === "left");
+      $("propAlignC").classList.toggle("on", el.textAlign === "center");
+      $("propAlignR").classList.toggle("on", el.textAlign === "right");
+      $("propTextColor").value = rgbToHex(el.color || "#0f172a");
+    }
+
+    const fill = el.type === "shape" ? el.fill : el.bgColor;
+    const stroke = el.type === "shape" ? el.stroke : el.borderColor;
+    const sw = el.type === "shape" ? el.strokeWidth : el.borderWidth;
+    $("propFillColor").value = fill && fill !== "transparent" ? rgbToHex(fill) : "#ffffff";
+    $("propStrokeColor").value = stroke && stroke !== "transparent" ? rgbToHex(stroke) : "#000000";
+    $("propStrokeW").value = sw || 0;
+    $("propRadius").value = el.borderRadius || 0;
+    $("propOpacity").value = Math.round((el.opacity ?? 1) * 100);
+  }
+
+  function mutateSelected(fn, record = true) {
+    const el = getSelectedEl();
+    if (!el) return;
+    if (record) pushHistory();
+    fn(el);
+    renderStagePaper();
+    updatePropsBar();
+  }
+
+  $("propFont").onchange = e => mutateSelected(el => { el.fontFamily = e.target.value; });
+  $("propFontSize").oninput = e => mutateSelected(el => { el.fontSize = clamp(Number(e.target.value) || 12, 8, 200); }, false);
+  $("propFontSize").onchange = () => pushHistory();
+  $("propBold").onclick = () => mutateSelected(el => { el.fontWeight = el.fontWeight === "bold" ? "normal" : "bold"; });
+  $("propItalic").onclick = () => mutateSelected(el => { el.fontStyle = el.fontStyle === "italic" ? "normal" : "italic"; });
+  $("propAlignL").onclick = () => mutateSelected(el => { el.textAlign = "left"; });
+  $("propAlignC").onclick = () => mutateSelected(el => { el.textAlign = "center"; });
+  $("propAlignR").onclick = () => mutateSelected(el => { el.textAlign = "right"; });
+  $("propTextColor").oninput = e => mutateSelected(el => { el.color = e.target.value; }, false);
+  $("propFillColor").oninput = e => mutateSelected(el => {
+    if (el.type === "shape") el.fill = e.target.value; else el.bgColor = e.target.value;
+  }, false);
+  $("propFillNone").onclick = () => mutateSelected(el => {
+    if (el.type === "shape") el.fill = "transparent"; else el.bgColor = "transparent";
+  });
+  $("propStrokeColor").oninput = e => mutateSelected(el => {
+    if (el.type === "shape") {
+      el.stroke = e.target.value;
+      if (!el.strokeWidth) el.strokeWidth = 2;
+    } else {
+      el.borderColor = e.target.value;
+      if (!el.borderWidth) el.borderWidth = 2;
+    }
+  }, false);
+  $("propStrokeW").oninput = e => mutateSelected(el => {
+    const w = Math.max(0, Number(e.target.value) || 0);
+    if (el.type === "shape") el.strokeWidth = w; else el.borderWidth = w;
+  }, false);
+  $("propRadius").oninput = e => mutateSelected(el => { el.borderRadius = Math.max(0, Number(e.target.value) || 0); }, false);
+  $("propOpacity").oninput = e => mutateSelected(el => { el.opacity = clamp(Number(e.target.value) / 100, 0.05, 1); }, false);
+
+  $("propFront").onclick = () => {
+    const p = currentPage();
+    if (!p || !project.selectedId) return;
+    const idx = p.elements.findIndex(e => e.id === project.selectedId);
+    if (idx < 0 || idx === p.elements.length - 1) return;
+    pushHistory(p);
+    const [el] = p.elements.splice(idx, 1);
+    p.elements.push(el);
+    renderStagePaper();
+  };
+
+  $("propBack").onclick = () => {
+    const p = currentPage();
+    if (!p || !project.selectedId) return;
+    const idx = p.elements.findIndex(e => e.id === project.selectedId);
+    if (idx <= 0) return;
+    pushHistory(p);
+    const [el] = p.elements.splice(idx, 1);
+    // Ставим после рисунков/в начало
+    p.elements.unshift(el);
+    renderStagePaper();
+  };
+
+  function duplicateSelected() {
+    const el = getSelectedEl();
+    if (!el) return;
+    const copy = JSON.parse(JSON.stringify(el));
+    copy.id = uid();
+    copy.x += 20;
+    copy.y += 20;
+    addElementToPage(copy);
+  }
+  function deleteSelected() {
+    const p = currentPage();
+    if (!p || !project.selectedId) return;
+    pushHistory(p);
+    p.elements = p.elements.filter(e => e.id !== project.selectedId);
+    project.selectedId = null;
+    renderStagePaper();
+    updatePropsBar();
+  }
+  $("propDup").onclick = duplicateSelected;
+  $("propDel").onclick = deleteSelected;
+
+  /* ==================== ПЕРЕТАСКИВАНИЕ, РЕСАЙЗ И ПОВОРОТ НА CANVA ==================== */
+  function pageCoordsFromPointer(event) {
+    const rect = $("stagePaper").getBoundingClientRect();
+    return {
+      x: (event.clientX - rect.left) / project.zoom,
+      y: (event.clientY - rect.top) / project.zoom
+    };
+  }
+
+  let dragOp = null;
+
+  $("stageElements").addEventListener("pointerdown", e => {
+    if (project.drawMode !== "select") return;
+    const handle = e.target.closest("[data-handle]");
+    const node = e.target.closest(".canva-el");
+
+    if (!node) {
+      commitInlineTextEditor();
+      project.selectedId = null;
+      renderStagePaper();
+      updatePropsBar();
+      return;
+    }
+
+    if (inlineEditor && inlineEditor.el.id === node.dataset.id) return;
+    commitInlineTextEditor();
+
+    const id = node.dataset.id;
+    const p = currentPage();
+    const el = p.elements.find(item => item.id === id);
+    if (!el) return;
+
+    if (project.selectedId !== id) {
+      project.selectedId = id;
+      renderStagePaper();
+      updatePropsBar();
+    }
+
+    const pt = pageCoordsFromPointer(e);
+    pushHistory(p);
+
+    if (handle) {
+      const hName = handle.dataset.handle;
+      const cx = el.x + el.width / 2;
+      const cy = el.y + el.height / 2;
+      dragOp = {
+        kind: hName === "rot" ? "rotate" : "resize",
+        handle: hName,
+        el,
+        startPt: pt,
+        orig: { x: el.x, y: el.y, w: el.width, h: el.height, rot: el.rotation || 0, cx, cy }
+      };
+    } else {
+      dragOp = {
+        kind: "move",
+        el,
+        startPt: pt,
+        orig: { x: el.x, y: el.y }
+      };
+    }
+    e.preventDefault();
+  });
+
+  $("stageScroll").addEventListener("pointerdown", e => {
+    if (e.target === $("stageScroll") || e.target === $("stagePaper") || e.target === $("stageElements")) {
+      commitInlineTextEditor();
+      if (project.selectedId) {
+        project.selectedId = null;
+        renderStagePaper();
+        updatePropsBar();
+      }
+    }
+  });
+
+  window.addEventListener("pointermove", e => {
+    if (!dragOp) return;
+    const p = currentPage();
+    const pt = pageCoordsFromPointer(e);
+    const { el, orig } = dragOp;
+
+    if (dragOp.kind === "move") {
+      let nx = Math.round(orig.x + (pt.x - dragOp.startPt.x));
+      let ny = Math.round(orig.y + (pt.y - dragOp.startPt.y));
+
+      // Мягкое прилипание к центру листа
+      const cx = nx + el.width / 2;
+      const cy = ny + el.height / 2;
+      const snapV = $("snapV");
+      const snapH = $("snapH");
+      if (Math.abs(cx - p.width / 2) < 6) {
+        nx = Math.round(p.width / 2 - el.width / 2);
+        snapV.style.left = (p.width / 2) + "px";
+        snapV.style.display = "block";
+      } else snapV.style.display = "none";
+
+      if (Math.abs(cy - p.height / 2) < 6) {
+        ny = Math.round(p.height / 2 - el.height / 2);
+        snapH.style.top = (p.height / 2) + "px";
+        snapH.style.display = "block";
+      } else snapH.style.display = "none";
+
+      el.x = nx;
+      el.y = ny;
+    } else if (dragOp.kind === "rotate") {
+      let deg = Math.atan2(pt.y - orig.cy, pt.x - orig.cx) * 180 / Math.PI + 90;
+      if (e.shiftKey) deg = Math.round(deg / 15) * 15;
+      el.rotation = Math.round(deg);
+    } else if (dragOp.kind === "resize") {
+      const dx = pt.x - dragOp.startPt.x;
+      const dy = pt.y - dragOp.startPt.y;
+      let x = orig.x, y = orig.y, w = orig.w, h = orig.h;
+      const dir = dragOp.handle;
+      if (dir.includes("e")) w = Math.max(20, orig.w + dx);
+      if (dir.includes("s")) h = Math.max(20, orig.h + dy);
+      if (dir.includes("w")) {
+        const nw = Math.max(20, orig.w - dx);
+        x = orig.x + (orig.w - nw);
+        w = nw;
+      }
+      if (dir.includes("n")) {
+        const nh = Math.max(20, orig.h - dy);
+        y = orig.y + (orig.h - nh);
+        h = nh;
+      }
+      el.x = Math.round(x);
+      el.y = Math.round(y);
+      el.width = Math.round(w);
+      el.height = Math.round(h);
+    }
+
+    const domEl = $("stageElements").querySelector(`[data-id="${el.id}"]`);
+    if (domEl) {
+      domEl.style.left = el.x + "px";
+      domEl.style.top = el.y + "px";
+      domEl.style.width = el.width + "px";
+      domEl.style.height = el.height + "px";
+      domEl.style.transform = `rotate(${el.rotation || 0}deg)`;
+    }
+  });
+
+  window.addEventListener("pointerup", () => {
+    if (!dragOp) return;
+    $("snapV").style.display = "none";
+    $("snapH").style.display = "none";
+    const wasResizeShape = dragOp.kind === "resize" && dragOp.el.type === "shape";
+    dragOp = null;
+    if (wasResizeShape) renderStagePaper();
+  });
+
+  /* Рисование карандашом / маркером / ластиком */
+  let activeStroke = null;
+  let erasing = false;
+
+  function eraseAtPoint(pt) {
+    const p = currentPage();
+    if (!p) return;
+    const r = Math.max(10, project.drawWidth * 1.4);
+    const before = p.elements.length;
+    p.elements = p.elements.filter(el => {
+      if (el.type !== "path") return true;
+      return !el.points.some(q => Math.hypot(q.x - pt.x, q.y - pt.y) <= r);
+    });
+    if (p.elements.length !== before) renderStagePaper();
+  }
+
+  $("stageDrawOverlay").addEventListener("pointerdown", e => {
+    if (project.drawMode === "select") return;
+    const p = currentPage();
+    if (!p) return;
+    const pt = pageCoordsFromPointer(e);
+    pushHistory(p);
+
+    if (project.drawMode === "eraser") {
+      erasing = true;
+      eraseAtPoint(pt);
+    } else {
+      activeStroke = {
+        id: uid(),
+        type: "path",
+        tool: project.drawMode,
+        color: project.drawColor,
+        size: project.drawMode === "marker" ? project.drawWidth * 4 : project.drawWidth,
+        opacity: project.drawMode === "marker" ? 0.38 : 1,
+        points: [pt]
+      };
+      p.elements.push(activeStroke);
+      renderStagePaper();
+    }
+    $("stageDrawOverlay").setPointerCapture(e.pointerId);
+    e.preventDefault();
+  });
+
+  $("stageDrawOverlay").addEventListener("pointermove", e => {
+    if (erasing) {
+      eraseAtPoint(pageCoordsFromPointer(e));
+      return;
+    }
+    if (!activeStroke) return;
+    activeStroke.points.push(pageCoordsFromPointer(e));
+    renderStagePaper();
+  });
+
+  $("stageDrawOverlay").addEventListener("pointerup", () => {
+    activeStroke = null;
+    erasing = false;
+  });
+
+  function renderAllCanva() {
+    renderPagesUI();
+    renderStagePaper();
+    updatePropsBar();
+    updateUndoButtons();
+  }
+
+  /* ==================== ЭКСПОРТ CANVA: PNG И МНОГОСТРАНИЧНЫЙ PDF ==================== */
+  function wrapCanvasText(ctx, text, maxW) {
+    const paragraphs = String(text || "").split("\n");
+    const lines = [];
+    for (const para of paragraphs) {
+      if (!para) { lines.push(""); continue; }
+      const words = para.split(" ");
+      let line = "";
+      for (const word of words) {
+        const test = line ? line + " " + word : word;
+        if (ctx.measureText(test).width <= maxW) {
+          line = test;
+        } else {
+          if (line) lines.push(line);
+          if (ctx.measureText(word).width <= maxW) {
+            line = word;
+          } else {
+            let chunk = "";
+            for (const ch of word) {
+              if (ctx.measureText(chunk + ch).width > maxW && chunk) {
+                lines.push(chunk);
+                chunk = ch;
+              } else chunk += ch;
+            }
+            line = chunk;
+          }
+        }
+      }
+      lines.push(line);
+    }
+    return lines;
+  }
+
+  function roundedRectPath(ctx, x, y, w, h, r) {
+    const rr = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + rr, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rr);
+    ctx.arcTo(x + w, y + h, x, y + h, rr);
+    ctx.arcTo(x, y + h, x, y, rr);
+    ctx.arcTo(x, y, x + w, y, rr);
+    ctx.closePath();
+  }
+
+  function drawShapeToCtx(ctx, el) {
+    const w = el.width, h = el.height;
+    const x0 = -w / 2, y0 = -h / 2;
+    const fill = el.fill && el.fill !== "transparent" ? el.fill : null;
+    const stroke = el.stroke && el.stroke !== "transparent" && el.strokeWidth > 0 ? el.stroke : null;
+    const sw = Number(el.strokeWidth) || 0;
+    const pad = Math.max(4, sw);
+
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+
+    if (el.shapeType === "rect" || el.shapeType === "rounded" || el.shapeType === "curtain") {
+      roundedRectPath(ctx, x0 + sw / 2, y0 + sw / 2, Math.max(1, w - sw), Math.max(1, h - sw), el.borderRadius || 0);
+      if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+      if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = sw; ctx.stroke(); }
+      if (el.shapeType === "curtain") {
+        ctx.fillStyle = "#94a3b8";
+        ctx.font = "bold 14px Inter, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("🙈 Скрыто", 0, 0);
+      }
+    } else if (el.shapeType === "circle") {
+      ctx.beginPath();
+      ctx.ellipse(0, 0, Math.max(1, (w - sw) / 2), Math.max(1, (h - sw) / 2), 0, 0, Math.PI * 2);
+      if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+      if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = sw; ctx.stroke(); }
+    } else if (el.shapeType === "line") {
+      ctx.beginPath();
+      ctx.moveTo(x0 + pad, 0);
+      ctx.lineTo(x0 + Math.max(pad, w - pad), 0);
+      ctx.strokeStyle = el.stroke || "#0f172a";
+      ctx.lineWidth = Math.max(2, sw);
+      ctx.stroke();
+    } else if (el.shapeType === "arrow") {
+      const x1 = x0 + pad, x2 = x0 + Math.max(pad + 10, w - pad);
+      const head = clamp(Math.min(h * 0.42, (x2 - x1) * 0.35), 10, 34);
+      ctx.strokeStyle = el.stroke || "#f43f5e";
+      ctx.lineWidth = Math.max(2, sw);
+      ctx.beginPath();
+      ctx.moveTo(x1, 0);
+      ctx.lineTo(x2, 0);
+      ctx.moveTo(x2 - head, -head);
+      ctx.lineTo(x2, 0);
+      ctx.lineTo(x2 - head, head);
+      ctx.stroke();
+    } else if (el.shapeType === "bubble") {
+      const tw = Math.min(34, w * 0.2), th = Math.min(28, h * 0.22);
+      const bh = y0 + h - th - sw / 2;
+      const l = x0 + sw / 2, t = y0 + sw / 2, r = x0 + w - sw / 2, b = y0 + h - sw / 2;
+      roundedRectPath(ctx, l, t, r - l, bh - t, 14);
+      if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+      if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = sw; ctx.stroke(); }
+      ctx.beginPath();
+      ctx.moveTo(l + 14, bh - 2);
+      ctx.lineTo(l + 24 + tw, bh - 2);
+      ctx.lineTo(l + 14, b);
+      ctx.closePath();
+      if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+      if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = sw; ctx.stroke(); }
+    } else if (el.shapeType === "star") {
+      const rx = (w - sw * 2) / 2, ry = (h - sw * 2) / 2;
+      ctx.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const ang = -Math.PI / 2 + i * Math.PI / 5;
+        const rad = i % 2 === 0 ? 1 : 0.44;
+        const px = Math.cos(ang) * rx * rad;
+        const py = Math.sin(ang) * ry * rad;
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+      if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = sw; ctx.stroke(); }
+    } else if (el.shapeType === "check") {
+      ctx.beginPath();
+      ctx.moveTo(x0 + w * 0.16, y0 + h * 0.54);
+      ctx.lineTo(x0 + w * 0.42, y0 + h * 0.80);
+      ctx.lineTo(x0 + w * 0.85, y0 + h * 0.20);
+      ctx.strokeStyle = el.stroke || "#22c55e";
+      ctx.lineWidth = Math.max(3, sw);
+      ctx.stroke();
+    } else if (el.shapeType === "cross") {
+      ctx.beginPath();
+      ctx.moveTo(x0 + w * 0.2, y0 + h * 0.2);
+      ctx.lineTo(x0 + w * 0.8, y0 + h * 0.8);
+      ctx.moveTo(x0 + w * 0.8, y0 + h * 0.2);
+      ctx.lineTo(x0 + w * 0.2, y0 + h * 0.8);
+      ctx.strokeStyle = el.stroke || "#ef4444";
+      ctx.lineWidth = Math.max(3, sw);
+      ctx.stroke();
+    }
+  }
+
+  async function renderPageToCanvas(page, scale = 2, includeBackground = true) {
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(page.width * scale);
+    canvas.height = Math.round(page.height * scale);
+    const ctx = canvas.getContext("2d");
+    ctx.scale(scale, scale);
+
+    if (includeBackground) {
+      if (page.background && page.background.startsWith("linear-gradient")) {
+        const colors = page.background.match(/#[0-9a-fA-F]{3,8}/g) || ["#ffffff", "#e2e8f0"];
+        const grad = ctx.createLinearGradient(0, 0, page.width, page.height);
+        grad.addColorStop(0, colors[0]);
+        grad.addColorStop(1, colors[colors.length - 1]);
+        ctx.fillStyle = grad;
+      } else {
+        ctx.fillStyle = page.background || "#ffffff";
+      }
+      ctx.fillRect(0, 0, page.width, page.height);
+
+      if (page.pdfRef?.renderUrl) {
+        const { img } = await loadImageMeta(page.pdfRef.renderUrl);
+        ctx.drawImage(img, 0, 0, page.width, page.height);
+      }
+                  if (page.htmlLayer) {
+      await loadScript("https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js");
+
+        const layerNode = $("stagePaper").querySelector(".html-canva-sheet");
+        if (layerNode && typeof html2canvas !== "undefined") {
+          const snap = await html2canvas(layerNode, {
+            scale: 2,
+            useCORS: true,
+            backgroundColor: null,
+            width: page.width,
+            height: page.height
+          });
+          ctx.drawImage(snap, 0, 0, page.width, page.height);
+        }
+      }
+
+
+    }
+
+    for (const el of page.elements) {
+      ctx.save();
+      ctx.globalAlpha = el.opacity ?? 1;
+
+      if (el.type === "path") {
+        if (el.points && el.points.length) {
+          ctx.beginPath();
+          ctx.moveTo(el.points[0].x, el.points[0].y);
+          if (el.points.length === 1) ctx.lineTo(el.points[0].x + 0.1, el.points[0].y + 0.1);
+          else el.points.slice(1).forEach(pt => ctx.lineTo(pt.x, pt.y));
+          ctx.strokeStyle = el.color;
+          ctx.lineWidth = el.size;
+          ctx.lineCap = "round";
+          ctx.lineJoin = "round";
+          ctx.stroke();
+        }
+        ctx.restore();
+        continue;
+      }
+
+      const cx = el.x + el.width / 2;
+      const cy = el.y + el.height / 2;
+      ctx.translate(cx, cy);
+      ctx.rotate((el.rotation || 0) * Math.PI / 180);
+
+      if (el.type === "shape") {
+        drawShapeToCtx(ctx, el);
+      } else if (el.type === "image") {
+        try {
+          const { img } = await loadImageMeta(el.src);
+          if (el.borderRadius > 0) {
+            roundedRectPath(ctx, -el.width / 2, -el.height / 2, el.width, el.height, el.borderRadius);
+            ctx.save();
+            ctx.clip();
+            ctx.drawImage(img, -el.width / 2, -el.height / 2, el.width, el.height);
+            ctx.restore();
+          } else {
+            ctx.drawImage(img, -el.width / 2, -el.height / 2, el.width, el.height);
+          }
+          if (el.borderWidth > 0 && el.borderColor !== "transparent") {
+            roundedRectPath(ctx, -el.width / 2, -el.height / 2, el.width, el.height, el.borderRadius || 0);
+            ctx.strokeStyle = el.borderColor;
+            ctx.lineWidth = el.borderWidth;
+            ctx.stroke();
+          }
+        } catch {}
+      } else if (el.type === "text") {
+        if (el.bgColor && el.bgColor !== "transparent") {
+          roundedRectPath(ctx, -el.width / 2, -el.height / 2, el.width, el.height, el.borderRadius || 0);
+          ctx.fillStyle = el.bgColor;
+          ctx.fill();
+        }
+        if (el.borderWidth > 0 && el.borderColor !== "transparent") {
+          roundedRectPath(ctx, -el.width / 2, -el.height / 2, el.width, el.height, el.borderRadius || 0);
+          ctx.strokeStyle = el.borderColor;
+          ctx.lineWidth = el.borderWidth;
+          ctx.stroke();
+        }
+        const pad = el.padding || 0;
+        const fs = el.fontSize || 20;
+        const lh = fs * 1.25;
+        ctx.font = `${el.fontStyle || "normal"} ${el.fontWeight || "normal"} ${fs}px ${el.fontFamily || "Inter, sans-serif"}`;
+        ctx.fillStyle = el.color || "#0f172a";
+        ctx.textBaseline = "top";
+        const align = el.textAlign || "left";
+        ctx.textAlign = align;
+        const innerW = Math.max(10, el.width - pad * 2);
+        const lines = wrapCanvasText(ctx, el.text, innerW);
+        const tx = align === "center" ? 0 : (align === "right" ? el.width / 2 - pad : -el.width / 2 + pad);
+        let ty = -el.height / 2 + pad + (lh - fs) * 0.15;
+        for (const line of lines) {
+          if (ty + fs > el.height / 2) break;
+          ctx.fillText(line, tx, ty);
+          ty += lh;
+        }
+      }
+
+      ctx.restore();
+    }
+    return canvas;
+  }
+
+  $("btnExportPng").onclick = async () => {
+    commitInlineTextEditor();
+    const p = currentPage();
+    if (!p) return;
+    notify("Создаю PNG...");
+    const canvas = await renderPageToCanvas(p, 2, true);
+    canvas.toBlob(blob => {
+      if (blob) downloadBlob(blob, `${p.name}.png`);
+      notify("PNG сохранён!");
+    }, "image/png");
+  };
+
+  $("btnExportPdf").onclick = async () => {
+    commitInlineTextEditor();
+    try {
+      notify("Подготовка PDF...");
+      const PDFLibMod = await getPdfLib();
+      const outDoc = await PDFLibMod.PDFDocument.create();
+      const srcCache = new Map();
+
+      for (let i = 0; i < project.pages.length; i++) {
+        notify(`Сборка PDF: страница ${i + 1} из ${project.pages.length}...`);
+        const p = project.pages[i];
+
+        if (p.pdfRef && pdfSources.has(p.pdfRef.sourceId)) {
+          const srcInfo = pdfSources.get(p.pdfRef.sourceId);
+          if (!srcCache.has(srcInfo.id)) {
+            srcCache.set(srcInfo.id, await PDFLibMod.PDFDocument.load(srcInfo.bytes));
+          }
+          const srcPdf = srcCache.get(srcInfo.id);
+          const [copied] = await outDoc.copyPages(srcPdf, [p.pdfRef.pageIndex]);
+          outDoc.addPage(copied);
+
+          if (p.elements.length > 0) {
+            const overlayCanvas = await renderPageToCanvas(p, 2.5, false);
+            const pngBytes = await new Promise(res => overlayCanvas.toBlob(b => b.arrayBuffer().then(res), "image/png"));
+            const embedded = await outDoc.embedPng(pngBytes);
+            const { width: pw, height: ph } = copied.getSize();
+            const rot = ((copied.getRotation().angle % 360) + 360) % 360;
+
+            if (rot === 90) {
+              copied.drawImage(embedded, { x: 0, y: ph, width: ph, height: pw, rotate: PDFLibMod.degrees(-90) });
+            } else if (rot === 180) {
+              copied.drawImage(embedded, { x: pw, y: ph, width: pw, height: ph, rotate: PDFLibMod.degrees(180) });
+            } else if (rot === 270) {
+              copied.drawImage(embedded, { x: pw, y: 0, width: ph, height: pw, rotate: PDFLibMod.degrees(90) });
+            } else {
+              copied.drawImage(embedded, { x: 0, y: 0, width: pw, height: ph });
+            }
+          }
+        } else {
+          // Страница, созданная в Canva
+          const pageCanvas = await renderPageToCanvas(p, 2, true);
+          const pngBytes = await new Promise(res => pageCanvas.toBlob(b => b.arrayBuffer().then(res), "image/png"));
+          const embedded = await outDoc.embedPng(pngBytes);
+          const ptW = p.width * 0.75;
+          const ptH = p.height * 0.75;
+          const pdfPage = outDoc.addPage([ptW, ptH]);
+          pdfPage.drawImage(embedded, { x: 0, y: 0, width: ptW, height: ptH });
+        }
+      }
+
+      const finalBytes = await outDoc.save();
+      downloadBlob(new Blob([finalBytes], { type: "application/pdf" }), "canva_project.pdf");
+      notify("PDF успешно скачан!");
+    } catch (err) {
+      console.error(err);
+      notify("Ошибка экспорта PDF: " + err.message);
+    }
+  };
+
+  /* Сохранение и открытие проекта .json */
+  function uint8ToBase64(bytes) {
+    let bin = "";
+    const chunk = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunk) {
+      bin += String.fromCharCode(...bytes.subarray(i, i + chunk));
+    }
+    return btoa(bin);
+  }
+  function base64ToUint8(b64) {
+    const bin = atob(b64);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  $("btnSaveJson").onclick = () => {
+    commitInlineTextEditor();
+    const pdfs = {};
+    pdfSources.forEach((v, k) => {
+      pdfs[k] = { id: v.id, name: v.name, b64: uint8ToBase64(v.bytes) };
+    });
+    const payload = {
+      version: 1,
+      pages: project.pages.map(p => ({
+        id: p.id, name: p.name, width: p.width, height: p.height,
+        background: p.background, pdfRef: p.pdfRef, elements: p.elements
+      })),
+      pdfs
+    };
+    downloadBlob(new Blob([JSON.stringify(payload)], { type: "application/json" }), "canva_project.json");
+    notify("Проект сохранён в JSON");
+  };
+
+  $("btnLoadJson").onclick = () => $("inpLoadJson").click();
+  $("inpLoadJson").onchange = async e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    try {
+      const data = JSON.parse(await file.text());
+      pdfSources.clear();
+      if (data.pdfs) {
+        Object.values(data.pdfs).forEach(src => {
+          pdfSources.set(src.id, { id: src.id, name: src.name, bytes: base64ToUint8(src.b64) });
+        });
+      }
+      project.pages = data.pages.map(p => ({ ...p, history: [], redo: [] }));
+      project.currentIndex = 0;
+      project.selectedId = null;
+      renderAllCanva();
+      fitZoom();
+      notify("Проект открыт!");
+    } catch {
+      notify("Не удалось прочитать файл проекта");
+    }
+    e.target.value = "";
+  };
+
+  /* Drag & Drop файлов (картинки / PDF) на холст */
+  $("stageScroll").addEventListener("dragover", e => e.preventDefault());
+  $("stageScroll").addEventListener("drop", async e => {
+    e.preventDefault();
+    const files = [...(e.dataTransfer?.files || [])];
+    for (const file of files) {
+      if (file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf")) {
+        await importPdfFile(file);
+      } else if (file.type.startsWith("image/")) {
+        const url = await fileToDataUrl(file);
+        await addImageFromDataUrl(url, file.name);
+      }
+    }
+  });
+
+  /* ============================================================================
+     РЕЖИМ 2: HTML РЕДАКТОР (ЖИВОЕ РЕДАКТИРОВАНИЕ + ДОБАВЛЕНИЕ КАРТИНОК И БЛОКОВ)
+  ============================================================================ */
+  const htmlState = {
+    editMode: true,
+    selectedEl: null,
+    history: [],
+    rawHtml: ""
+  };
+
+  const CLOSE_SCRIPT = "</scr" + "ipt>";
+
+  const HTML_TEMPLATES = {
+    blank: `<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Рабочий лист</title>
+<style>
+  body { font-family: Inter, Arial, sans-serif; margin: 0; padding: 40px; background: #f8fafc; color: #0f172a; min-height: 100vh; }
+  .sheet { max-width: 800px; margin: 0 auto; background: #ffffff; padding: 36px; border-radius: 20px; box-shadow: 0 10px 30px rgba(0,0,0,.08); }
+  h1 { margin-top: 0; color: #312e81; }
+</style>
+</head>
+<body>
+  <div class="sheet">
+    <h1>Заголовок рабочего листа</h1>
+    <p>Нажмите дважды по любому тексту, чтобы изменить его. Сверху или слева можно добавить картинки, перетаскивать их по листу и сохранять готовый HTML-файл.</p>
+  </div>
+</body>
+</html>`,
+    sheet: `<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>English Worksheet</title>
+<style>
+  body { font-family: 'Segoe UI', Arial, sans-serif; margin: 0; padding: 36px; background: linear-gradient(135deg,#e0e7ff,#fdf2f8); color: #1e293b; min-height: 100vh; }
+  .card { max-width: 820px; margin: 0 auto; background: #fff; border-radius: 24px; padding: 34px; box-shadow: 0 15px 38px rgba(49,46,129,.12); border: 2px solid #c7d2fe; }
+  .tag { display: inline-block; background: #eef2ff; color: #4338ca; font-weight: 800; font-size: 12px; padding: 5px 12px; border-radius: 99px; }
+  .task { background: #f8fafc; border-left: 4px solid #6366f1; padding: 14px 18px; border-radius: 10px; margin: 16px 0; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <span class="tag">UNIT 1 · GRAMMAR</span>
+    <h1>Present Simple Practice</h1>
+    <p>Complete the sentences with the correct form of the verb:</p>
+    <div class="task">1. My sister usually ________ (watch) cartoons after school.</div>
+    <div class="task">2. ________ your friends play football on Sundays?</div>
+  </div>
+</body>
+</html>`,
+    card: `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Interactive Vocabulary Card</title>
+<style>
+  body { font-family: 'Segoe UI', sans-serif; background: #0f172a; color: #fff; margin: 0; padding: 40px; min-height: 100vh; display: flex; justify-content: center; align-items: center; }
+  .box { background: #ffffff; color: #0f172a; max-width: 560px; width: 100%; border-radius: 24px; padding: 32px; text-align: center; box-shadow: 0 20px 50px rgba(0,0,0,.4); }
+  .btn { background: #6366f1; color: #fff; border: 0; padding: 12px 24px; border-radius: 12px; font-weight: bold; font-size: 15px; cursor: pointer; margin-top: 12px; }
+</style>
+</head>
+<body>
+  <div class="box">
+    <h1>Vocabulary Booster</h1>
+    <p>Click any text or add your own pictures anywhere on this card!</p>
+    <button class="btn" onclick="alert('Great job!')">Check Answer</button>
+  </div>
+</body>
+</html>`
+  };
+
+  function getIframeDoc() {
+    return $("htmlEditorFrame").contentDocument;
+  }
+
+  function cleanHtmlFromDoc() {
+    const doc = getIframeDoc();
+    if (!doc || !doc.documentElement) return htmlState.rawHtml;
+    const active = doc.activeElement;
+    if (active && active.isContentEditable) active.blur();
+
+    const clone = doc.documentElement.cloneNode(true);
+    clone.querySelectorAll("#__canva_editor_style__, #__canva_editor_ui__, [data-canva-temp]").forEach(n => n.remove());
+    clone.querySelectorAll("*").forEach(el => {
+      el.removeAttribute("contenteditable");
+      el.classList.remove("__canva-hover", "__canva-selected", "__canva-editing");
+      if (el.getAttribute("class") === "") el.removeAttribute("class");
+    });
+    return "<!DOCTYPE html>\n" + clone.outerHTML;
+  }
+
+  function pushHtmlHistory() {
+    try {
+      const snap = cleanHtmlFromDoc();
+      if (htmlState.history[htmlState.history.length - 1] !== snap) {
+        htmlState.history.push(snap);
+        if (htmlState.history.length > 30) htmlState.history.shift();
+      }
+    } catch {}
+  }
+
+  function loadHtmlIntoEditor(htmlText, resetHistory = true) {
+    htmlState.rawHtml = htmlText;
+    htmlState.selectedEl = null;
+    if (resetHistory) htmlState.history = [];
+    updateHtmlInspector();
+    $("htmlCodeTextarea").value = htmlText;
+    const frame = $("htmlEditorFrame");
+    frame.srcdoc = htmlText;
+  }
+
+  $("htmlEditorFrame").addEventListener("load", () => {
+    const doc = getIframeDoc();
+    if (!doc || !doc.body) return;
+    setupIframeEditor(doc);
+  });
+
+  function setupIframeEditor(doc) {
+    // Внедряем временный CSS для редактора (при скачивании удаляется)
+    let style = doc.getElementById("__canva_editor_style__");
+    if (!style) {
+      style = doc.createElement("style");
+      style.id = "__canva_editor_style__";
+      style.textContent = `
+        body.__canva-edit-on *.__canva-hover { outline: 1.5px dashed #818cf8 !important; outline-offset: 2px; }
+        body.__canva-edit-on *.__canva-selected { outline: 2px solid #2dd4bf !important; outline-offset: 2px; }
+        body.__canva-edit-on [data-canva-float="true"] { cursor: move !important; }
+        body.__canva-edit-on [contenteditable="true"] { outline: 2px solid #f59e0b !important; cursor: text !important; }
+        #__canva_editor_ui__ { position: fixed; inset: 0; pointer-events: none; z-index: 2147483640; }
+        .canva-hl-box { position: absolute; border: 2px solid #2dd4bf; pointer-events: none; box-sizing: border-box; }
+        .canva-hl-handle {
+          position: absolute; width: 11px; height: 11px; background: #fff; border: 2px solid #4f46e5;
+          border-radius: 3px; pointer-events: auto; box-shadow: 0 2px 5px rgba(0,0,0,.35);
+        }
+        .canva-hl-handle.nw { top: -6px; left: -6px; cursor: nwse-resize; }
+        .canva-hl-handle.ne { top: -6px; right: -6px; cursor: nesw-resize; }
+        .canva-hl-handle.sw { bottom: -6px; left: -6px; cursor: nesw-resize; }
+        .canva-hl-handle.se { bottom: -6px; right: -6px; cursor: nwse-resize; }
+        .canva-hl-handle.e  { right: -6px; top: 50%; transform: translateY(-50%); cursor: ew-resize; }
+        .canva-hl-handle.s  { bottom: -6px; left: 50%; transform: translateX(-50%); cursor: ns-resize; }
+      `;
+      (doc.head || doc.documentElement).appendChild(style);
+    }
+
+    if (getComputedStyle(doc.body).position === "static") {
+      doc.body.style.position = "relative";
+    }
+
+    let ui = doc.getElementById("__canva_editor_ui__");
+    if (!ui) {
+      ui = doc.createElement("div");
+      ui.id = "__canva_editor_ui__";
+      ui.setAttribute("data-canva-temp", "true");
+      doc.body.appendChild(ui);
+    }
+
+    syncEditModeClass(doc);
+
+    let htmlDrag = null;
+
+    function selectHtmlElement(target) {
+      if (htmlState.selectedEl && htmlState.selectedEl !== target) {
+        htmlState.selectedEl.classList.remove("__canva-selected");
+        htmlState.selectedEl.removeAttribute("contenteditable");
+      }
+      htmlState.selectedEl = target;
+      if (target) target.classList.add("__canva-selected");
+      renderHtmlResizeBox();
+      updateHtmlInspector();
+    }
+
+    function renderHtmlResizeBox() {
+      const uiBox = doc.getElementById("__canva_editor_ui__");
+      if (!uiBox) return;
+      uiBox.replaceChildren();
+      const el = htmlState.selectedEl;
+      if (!el || !htmlState.editMode || !doc.body.contains(el)) return;
+      const isResizable = el.dataset.canvaFloat === "true" || el.tagName === "IMG";
+      if (!isResizable) return;
+
+      const r = el.getBoundingClientRect();
+      const box = doc.createElement("div");
+      box.className = "canva-hl-box";
+      box.style.left = r.left + "px";
+      box.style.top = r.top + "px";
+      box.style.width = r.width + "px";
+      box.style.height = r.height + "px";
+      ["nw", "ne", "sw", "se", "e", "s"].forEach(dir => {
+        const h = doc.createElement("div");
+        h.className = "canva-hl-handle " + dir;
+        h.dataset.h = dir;
+        box.appendChild(h);
+      });
+      uiBox.appendChild(box);
+    }
+
+    doc.addEventListener("scroll", renderHtmlResizeBox, true);
+    doc.defaultView.addEventListener("resize", renderHtmlResizeBox);
+    doc.__renderCanvaBox = renderHtmlResizeBox;
+
+    doc.addEventListener("mouseover", e => {
+      if (!htmlState.editMode) return;
+      const t = e.target;
+      if (!t || t === doc.body || t === doc.documentElement || t.closest("#__canva_editor_ui__")) return;
+      t.classList.add("__canva-hover");
+    });
+
+    doc.addEventListener("mouseout", e => {
+      if (e.target && e.target.classList) e.target.classList.remove("__canva-hover");
+    });
+
+    doc.addEventListener("pointerdown", e => {
+      if (!htmlState.editMode) return;
+      const handle = e.target.closest(".canva-hl-handle");
+      if (handle && htmlState.selectedEl) {
+        pushHtmlHistory();
+        const el = htmlState.selectedEl;
+        const r = el.getBoundingClientRect();
+        htmlDrag = {
+          kind: "resize",
+          dir: handle.dataset.h,
+          el,
+          sx: e.clientX,
+          sy: e.clientY,
+          ox: parseFloat(el.style.left) || 0,
+          oy: parseFloat(el.style.top) || 0,
+          ow: r.width,
+          oh: r.height
+        };
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+
+      const target = e.target.closest("[data-canva-float='true']");
+      if (target && !target.isContentEditable) {
+        selectHtmlElement(target);
+        pushHtmlHistory();
+        const bodyRect = doc.body.getBoundingClientRect();
+        const r = target.getBoundingClientRect();
+        const curLeft = target.style.left ? parseFloat(target.style.left) : (r.left - bodyRect.left);
+        const curTop = target.style.top ? parseFloat(target.style.top) : (r.top - bodyRect.top);
+        htmlDrag = {
+          kind: "move",
+          el: target,
+          sx: e.clientX,
+          sy: e.clientY,
+          ox: curLeft,
+          oy: curTop
+        };
+        e.preventDefault();
+      }
+    }, true);
+
+    doc.addEventListener("pointermove", e => {
+      if (!htmlDrag) return;
+      const { el } = htmlDrag;
+      const dx = e.clientX - htmlDrag.sx;
+      const dy = e.clientY - htmlDrag.sy;
+      if (htmlDrag.kind === "move") {
+        el.style.left = Math.round(htmlDrag.ox + dx) + "px";
+        el.style.top = Math.round(htmlDrag.oy + dy) + "px";
+      } else {
+        const dir = htmlDrag.dir;
+        let nw = htmlDrag.ow, nh = htmlDrag.oh;
+        let nx = htmlDrag.ox, ny = htmlDrag.oy;
+        if (dir.includes("e")) nw = Math.max(24, htmlDrag.ow + dx);
+        if (dir.includes("s")) nh = Math.max(20, htmlDrag.oh + dy);
+        if (dir.includes("w")) {
+          nw = Math.max(24, htmlDrag.ow - dx);
+          if (el.dataset.canvaFloat === "true") nx = htmlDrag.ox + (htmlDrag.ow - nw);
+        }
+        if (dir.includes("n")) {
+          nh = Math.max(20, htmlDrag.oh - dy);
+          if (el.dataset.canvaFloat === "true") ny = htmlDrag.oy + (htmlDrag.oh - nh);
+        }
+        el.style.width = Math.round(nw) + "px";
+        if (el.tagName !== "IMG") el.style.height = Math.round(nh) + "px";
+        else el.style.height = "auto";
+        if (el.dataset.canvaFloat === "true") {
+          el.style.left = Math.round(nx) + "px";
+          el.style.top = Math.round(ny) + "px";
+        }
+      }
+      renderHtmlResizeBox();
+    }, true);
+
+    doc.addEventListener("pointerup", () => {
+      if (htmlDrag) {
+        htmlDrag = null;
+        updateHtmlInspector();
+      }
+    }, true);
+
+    doc.addEventListener("click", e => {
+      if (!htmlState.editMode) return;
+      if (e.target.closest("#__canva_editor_ui__")) return;
+      const target = e.target;
+      if (!target || target === doc.documentElement) return;
+      if (target.isContentEditable) return;
+
+      e.preventDefault();
+      e.stopPropagation();
+
+      if (target === doc.body) {
+        selectHtmlElement(null);
+        return;
+      }
+      selectHtmlElement(target);
+    }, true);
+
+    doc.addEventListener("dblclick", e => {
+      if (!htmlState.editMode) return;
+      const target = e.target;
+      if (!target || target === doc.body || target === doc.documentElement || target.tagName === "IMG") return;
+      e.preventDefault();
+      e.stopPropagation();
+      pushHtmlHistory();
+      selectHtmlElement(target);
+      target.contentEditable = "true";
+      target.focus();
+      target.addEventListener("blur", () => {
+        target.removeAttribute("contenteditable");
+        renderHtmlResizeBox();
+      }, { once: true });
+    }, true);
+
+    doc.addEventListener("paste", async e => {
+      if (!htmlState.editMode) return;
+      const item = [...(e.clipboardData?.items || [])].find(i => i.type.startsWith("image/"));
+      if (!item) return;
+      e.preventDefault();
+      const url = await fileToDataUrl(item.getAsFile());
+      insertFloatingImageIntoHtml(url);
+    });
+  }
+
+  function syncEditModeClass(doc = getIframeDoc()) {
+    if (!doc || !doc.body) return;
+    doc.body.classList.toggle("__canva-edit-on", htmlState.editMode);
+    if (!htmlState.editMode && htmlState.selectedEl) {
+      htmlState.selectedEl.classList.remove("__canva-selected");
+      htmlState.selectedEl.removeAttribute("contenteditable");
+      htmlState.selectedEl = null;
+    }
+    doc.__renderCanvaBox?.();
+    updateHtmlInspector();
+  }
+
+  $("btnHtmlEditMode").onclick = () => {
+    htmlState.editMode = true;
+    $("btnHtmlEditMode").classList.add("active");
+    $("btnHtmlPlayMode").classList.remove("active");
+    syncEditModeClass();
+  };
+  $("btnHtmlPlayMode").onclick = () => {
+    htmlState.editMode = false;
+    $("btnHtmlPlayMode").classList.add("active");
+    $("btnHtmlEditMode").classList.remove("active");
+    syncEditModeClass();
+  };
+
+  /* Вставка элементов прямо в HTML */
+  function insertFloatingImageIntoHtml(dataUrl) {
+    const doc = getIframeDoc();
+    if (!doc || !doc.body) return;
+    pushHtmlHistory();
+    const img = doc.createElement("img");
+    img.src = dataUrl;
+    img.setAttribute("data-canva-float", "true");
+    img.style.cssText = `position:absolute;left:40px;top:${Math.round((doc.documentElement.scrollTop || 0) + 40)}px;width:240px;height:auto;z-index:500;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.18);`;
+    doc.body.appendChild(img);
+    img.onload = () => {
+      htmlState.selectedEl?.classList.remove("__canva-selected");
+      htmlState.selectedEl = img;
+      img.classList.add("__canva-selected");
+      doc.__renderCanvaBox?.();
+      updateHtmlInspector();
+    };
+    notify("Картинка добавлена! Перетащи её куда нужно");
+  }
+
+  function insertFlowImageIntoHtml(dataUrl) {
+    const doc = getIframeDoc();
+    if (!doc || !doc.body) return;
+    pushHtmlHistory();
+    const img = doc.createElement("img");
+    img.src = dataUrl;
+    img.style.cssText = "display:block;max-width:100%;width:300px;margin:16px auto;border-radius:12px;";
+    const host = (htmlState.selectedEl && !["IMG", "INPUT", "BUTTON"].includes(htmlState.selectedEl.tagName))
+      ? htmlState.selectedEl : (doc.body.firstElementChild || doc.body);
+    host.appendChild(img);
+    htmlState.selectedEl?.classList.remove("__canva-selected");
+    htmlState.selectedEl = img;
+    img.classList.add("__canva-selected");
+    doc.__renderCanvaBox?.();
+    updateHtmlInspector();
+    notify("Картинка вставлена внутрь документа");
+  }
+
+  $("btnHtmlAddFloatImg").onclick = () => $("inpHtmlFloatImg").click();
+  $("inpHtmlFloatImg").onchange = async e => {
+    const file = e.target.files[0];
+    if (file) insertFloatingImageIntoHtml(await fileToDataUrl(file));
+    e.target.value = "";
+  };
+
+  $("btnHtmlAddFlowImg").onclick = () => $("inpHtmlFlowImg").click();
+  $("inpHtmlFlowImg").onchange = async e => {
+    const file = e.target.files[0];
+    if (file) insertFlowImageIntoHtml(await fileToDataUrl(file));
+    e.target.value = "";
+  };
+
+  $("btnHtmlAddFloatText").onclick = () => {
+    const doc = getIframeDoc();
+    if (!doc || !doc.body) return;
+    pushHtmlHistory();
+    const div = doc.createElement("div");
+    div.setAttribute("data-canva-float", "true");
+    div.textContent = "Новый текст (дважды кликни)";
+    div.style.cssText = `position:absolute;left:50px;top:${Math.round((doc.documentElement.scrollTop || 0) + 60)}px;width:240px;min-height:44px;padding:10px 14px;background:#ffffff;color:#0f172a;border:2px solid #6366f1;border-radius:12px;font-size:18px;font-weight:700;z-index:510;box-shadow:0 8px 24px rgba(0,0,0,.12);`;
+    doc.body.appendChild(div);
+    htmlState.selectedEl?.classList.remove("__canva-selected");
+    htmlState.selectedEl = div;
+    div.classList.add("__canva-selected");
+    doc.__renderCanvaBox?.();
+    updateHtmlInspector();
+  };
+
+  $("btnHtmlAddFlowHeading").onclick = () => {
+    const doc = getIframeDoc();
+    if (!doc || !doc.body) return;
+    pushHtmlHistory();
+    const p = doc.createElement("p");
+    p.textContent = "Новый абзац текста — дважды кликните, чтобы изменить.";
+    p.style.cssText = "font-size:17px;line-height:1.5;margin:14px 0;color:#1e293b;";
+    const host = (htmlState.selectedEl && !["IMG", "INPUT", "BUTTON"].includes(htmlState.selectedEl.tagName))
+      ? htmlState.selectedEl : (doc.body.firstElementChild || doc.body);
+    host.appendChild(p);
+    htmlState.selectedEl?.classList.remove("__canva-selected");
+    htmlState.selectedEl = p;
+    p.classList.add("__canva-selected");
+    doc.__renderCanvaBox?.();
+    updateHtmlInspector();
+  };
+
+  $("btnHtmlAddSticker").onclick = () => {
+    const doc = getIframeDoc();
+    if (!doc || !doc.body) return;
+    pushHtmlHistory();
+    const box = doc.createElement("div");
+    box.setAttribute("data-canva-float", "true");
+    box.textContent = "★ Заметка / Стикер";
+    box.style.cssText = `position:absolute;left:70px;top:${Math.round((doc.documentElement.scrollTop || 0) + 90)}px;width:210px;min-height:54px;padding:12px 16px;background:#fef08a;color:#713f12;border:2px solid #eab308;border-radius:16px;font-size:17px;font-weight:800;text-align:center;z-index:520;box-shadow:0 8px 20px rgba(0,0,0,.15);`;
+    doc.body.appendChild(box);
+    htmlState.selectedEl?.classList.remove("__canva-selected");
+    htmlState.selectedEl = box;
+    box.classList.add("__canva-selected");
+    doc.__renderCanvaBox?.();
+    updateHtmlInspector();
+  };
+
+  /* Инспектор HTML-элемента */
+  function updateHtmlInspector() {
+    const el = htmlState.selectedEl;
+    const insp = $("htmlInspector");
+    if (!el || !htmlState.editMode) {
+      insp.classList.add("hidden");
+      return;
+    }
+    insp.classList.remove("hidden");
+    $("htmlSelTag").textContent = el.tagName;
+    const isImg = el.tagName === "IMG";
+    $("htmlImgTools").classList.toggle("hidden", !isImg);
+    $("btnHtmlEditText").classList.toggle("hidden", isImg);
+    $("htmlFloatLayerRow").classList.toggle("hidden", el.dataset.canvaFloat !== "true");
+
+    const cs = getIframeDoc().defaultView.getComputedStyle(el);
+    $("htmlPropFontSize").value = Math.round(parseFloat(cs.fontSize) || 16);
+    $("htmlPropWidth").value = el.style.width || "";
+    $("htmlPropColor").value = rgbToHex(cs.color);
+    $("htmlPropBg").value = rgbToHex(cs.backgroundColor);
+  }
+
+  function editHtmlEl(fn) {
+    const el = htmlState.selectedEl;
+    if (!el) return;
+    pushHtmlHistory();
+    fn(el);
+    getIframeDoc().__renderCanvaBox?.();
+    updateHtmlInspector();
+  }
+
+  $("btnHtmlEditText").onclick = () => {
+    const el = htmlState.selectedEl;
+    if (!el || el.tagName === "IMG") return;
+    pushHtmlHistory();
+    el.contentEditable = "true";
+    el.focus();
+  };
+
+  $("btnHtmlReplaceImg").onclick = () => $("inpHtmlReplaceImg").click();
+  $("inpHtmlReplaceImg").onchange = async e => {
+    const file = e.target.files[0];
+    if (file && htmlState.selectedEl?.tagName === "IMG") {
+      const url = await fileToDataUrl(file);
+      editHtmlEl(el => { el.src = url; });
+      notify("Картинка заменена");
+    }
+    e.target.value = "";
+  };
+
+  $("htmlPropFontSize").oninput = e => {
+    const el = htmlState.selectedEl;
+    if (el) el.style.fontSize = (Number(e.target.value) || 16) + "px";
+  };
+  $("htmlPropWidth").onchange = e => editHtmlEl(el => {
+    el.style.width = e.target.value.trim();
+  });
+  $("htmlPropBold").onclick = () => editHtmlEl(el => {
+    const cur = getIframeDoc().defaultView.getComputedStyle(el).fontWeight;
+    el.style.fontWeight = Number(cur) >= 600 || cur === "bold" ? "normal" : "bold";
+  });
+  $("htmlPropItalic").onclick = () => editHtmlEl(el => {
+    const cur = getIframeDoc().defaultView.getComputedStyle(el).fontStyle;
+    el.style.fontStyle = cur === "italic" ? "normal" : "italic";
+  });
+  $("htmlPropRadius").onclick = () => editHtmlEl(el => {
+    const cur = parseFloat(el.style.borderRadius) || 0;
+    el.style.borderRadius = cur >= 20 ? "0px" : (cur + 8) + "px";
+  });
+  $("htmlAlignL").onclick = () => editHtmlEl(el => { el.style.textAlign = "left"; });
+  $("htmlAlignC").onclick = () => editHtmlEl(el => { el.style.textAlign = "center"; });
+  $("htmlAlignR").onclick = () => editHtmlEl(el => { el.style.textAlign = "right"; });
+  $("htmlPropColor").oninput = e => { if (htmlState.selectedEl) htmlState.selectedEl.style.color = e.target.value; };
+  $("htmlPropBg").oninput = e => { if (htmlState.selectedEl) htmlState.selectedEl.style.backgroundColor = e.target.value; };
+  $("htmlPropBgClear").onclick = () => editHtmlEl(el => { el.style.background = "transparent"; });
+  $("htmlPropFront").onclick = () => editHtmlEl(el => { el.style.zIndex = String((Number(el.style.zIndex) || 500) + 10); });
+  $("htmlPropBack").onclick = () => editHtmlEl(el => { el.style.zIndex = String(Math.max(1, (Number(el.style.zIndex) || 500) - 10)); });
+  $("htmlPropDup").onclick = () => {
+    const el = htmlState.selectedEl;
+    if (!el) return;
+    pushHtmlHistory();
+    const clone = el.cloneNode(true);
+    clone.classList.remove("__canva-selected");
+    if (clone.dataset.canvaFloat === "true") {
+      clone.style.left = ((parseFloat(clone.style.left) || 40) + 24) + "px";
+      clone.style.top = ((parseFloat(clone.style.top) || 40) + 24) + "px";
+    }
+    el.after(clone);
+    el.classList.remove("__canva-selected");
+    htmlState.selectedEl = clone;
+    clone.classList.add("__canva-selected");
+    getIframeDoc().__renderCanvaBox?.();
+    updateHtmlInspector();
+  };
+  $("htmlPropDel").onclick = () => {
+    const el = htmlState.selectedEl;
+    if (!el || el === getIframeDoc()?.body) return;
+    pushHtmlHistory();
+    el.remove();
+    htmlState.selectedEl = null;
+    getIframeDoc().__renderCanvaBox?.();
+    updateHtmlInspector();
+  };
+
+  /* Фон HTML документа */
+  $("htmlBodyBg").oninput = e => {
+    const doc = getIframeDoc();
+    if (doc?.body) doc.body.style.background = e.target.value;
+  };
+  $("htmlBodyGrad1").onclick = () => {
+    const doc = getIframeDoc();
+    if (doc?.body) { pushHtmlHistory(); doc.body.style.background = "linear-gradient(135deg,#eef2ff,#fce7f3)"; }
+  };
+  $("htmlBodyGrad2").onclick = () => {
+    const doc = getIframeDoc();
+    if (doc?.body) { pushHtmlHistory(); doc.body.style.background = "linear-gradient(135deg,#1e1b4b,#312e81)"; }
+  };
+
+  /* Шаблоны, загрузка, отмена, код, скачивание */
+  $("btnHtmlTplBlank").onclick = () => loadHtmlIntoEditor(HTML_TEMPLATES.blank);
+  $("btnHtmlTplSheet").onclick = () => loadHtmlIntoEditor(HTML_TEMPLATES.sheet);
+  $("btnHtmlTplCard").onclick = () => loadHtmlIntoEditor(HTML_TEMPLATES.card);
+
+  $("btnLoadHtmlFile").onclick = () => $("inpHtmlFile").click();
+  $("inpHtmlFile").onchange = async e => {
+    const file = e.target.files[0];
+    if (file) {
+      loadHtmlIntoEditor(await file.text());
+      notify("HTML загружен: " + file.name);
+    }
+    e.target.value = "";
+  };
+
+  $("btnHtmlUndo").onclick = () => {
+    if (!htmlState.history.length) { notify("Нечего отменять"); return; }
+    const prev = htmlState.history.pop();
+    loadHtmlIntoEditor(prev, false);
+    notify("Отменено");
+  };
+
+  $("btnToggleHtmlCode").onclick = () => {
+    const drawer = $("htmlCodeDrawer");
+    const willOpen = drawer.classList.contains("hidden");
+    if (willOpen) $("htmlCodeTextarea").value = cleanHtmlFromDoc();
+    drawer.classList.toggle("hidden");
+  };
+
+  $("btnApplyHtmlCode").onclick = () => {
+    pushHtmlHistory();
+    loadHtmlIntoEditor($("htmlCodeTextarea").value, false);
+    notify("Код HTML применён");
+  };
+
+  $("btnDownloadHtml").onclick = () => {
+    const clean = cleanHtmlFromDoc();
+    downloadBlob(new Blob([clean], { type: "text/html;charset=utf-8" }), "edited_lesson.html");
+    notify("Изменённый HTML сохранён!");
+  };
+
+  $("btnPrintHtml").onclick = () => {
+    const wasEdit = htmlState.editMode;
+    if (wasEdit) $("btnHtmlPlayMode").click();
+    setTimeout(() => {
+      $("htmlEditorFrame").contentWindow.focus();
+      $("htmlEditorFrame").contentWindow.print();
+    }, 80);
+  };
+
+  $("btnScreenshotHtml").onclick = async () => {
+    const wasEdit = htmlState.editMode;
+    if (wasEdit) $("btnHtmlPlayMode").click();
+    try {
+      notify("Создаю PNG...");
+      const h2i = await getHtmlToImage();
+      const doc = getIframeDoc();
+      const url = await h2i.toPng(doc.body, { pixelRatio: 2 });
+      const res = await fetch(url);
+      downloadBlob(await res.blob(), "html_page.png");
+      notify("PNG сохранён!");
+    } catch {
+      notify("Для сложных страниц используй «Печать / PDF» — она работает всегда.");
+    }
+  };
+
+  document.querySelectorAll(".html-vp-btn").forEach(b => {
+    b.onclick = () => {
+      document.querySelectorAll(".html-vp-btn").forEach(x => x.classList.toggle("on", x === b));
+      $("htmlFrameBox").style.width = b.dataset.w;
+      setTimeout(() => getIframeDoc()?.__renderCanvaBox?.(), 220);
+    };
+  });
+
+  /* ==================== ГОРЯЧИЕ КЛАВИШИ И ВСТАВКА CTRL+V ==================== */
+  document.addEventListener("paste", async e => {
+    if (["INPUT", "TEXTAREA"].includes(document.activeElement.tagName)) return;
+    const item = [...(e.clipboardData?.items || [])].find(i => i.type.startsWith("image/"));
+    if (!item) return;
+    e.preventDefault();
+    const url = await fileToDataUrl(item.getAsFile());
+    if (activeMode === "canva") {
+      await addImageFromDataUrl(url, "clipboard.png");
+      notify("Картинка вставлена на холст!");
+    } else {
+      insertFloatingImageIntoHtml(url);
+    }
+  });
+
+  document.addEventListener("keydown", e => {
+    const tag = document.activeElement?.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+    if (inlineEditor) return;
+
+    if (activeMode === "canva") {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        if (e.shiftKey) redoPage(); else undoPage();
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") {
+        e.preventDefault();
+        redoPage();
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "d") {
+        e.preventDefault();
+        duplicateSelected();
+      } else if (e.key === "Delete" || e.key === "Backspace") {
+        if (project.selectedId) { e.preventDefault(); deleteSelected(); }
+      } else if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key)) {
+        const el = getSelectedEl();
+        if (!el) return;
+        e.preventDefault();
+        const step = e.shiftKey ? 10 : 2;
+        if (e.key === "ArrowUp") el.y -= step;
+        if (e.key === "ArrowDown") el.y += step;
+        if (e.key === "ArrowLeft") el.x -= step;
+        if (e.key === "ArrowRight") el.x += step;
+        renderStagePaper();
+      }
+    } else if (activeMode === "html" && htmlState.editMode) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        $("btnHtmlUndo").click();
+      } else if (e.key === "Delete" && htmlState.selectedEl && !htmlState.selectedEl.isContentEditable) {
+        e.preventDefault();
+        $("htmlPropDel").click();
+      }
+    }
+  });
+
+  /* ==================== СТАРТ ==================== */
+    $("btnImportHtmlToCanva").onclick = () => $("inpImportHtmlToCanva").click();
+  $("inpImportHtmlToCanva").onchange = async e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    try {
+      notify("Отрисовка HTML-страницы...");
+      const rawHtml = await file.text();
+   await loadScript("https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js");
+
+
+      const frame = document.createElement("iframe");
+      frame.style.cssText = "position:fixed;left:0;top:0;width:960px;height:1350px;border:0;opacity:0;pointer-events:none;z-index:-1;";
+      document.body.appendChild(frame);
+
+      const idoc = frame.contentDocument;
+      idoc.open();
+      idoc.write(rawHtml);
+      idoc.close();
+       const fixStyle = idoc.createElement("style");
+      fixStyle.textContent = "*, *::before, *::after { animation: none !important; transition: none !important; opacity: 1 !important; font-family: Arial, Helvetica, sans-serif !important; letter-spacing: normal !important; word-spacing: normal !important; }";
+
+      (idoc.head || idoc.documentElement).appendChild(fixStyle);
+      await new Promise(r => setTimeout(r, 100));
+
+      if (idoc.fonts?.ready) await idoc.fonts.ready;
+      await new Promise(r => setTimeout(r, 600));
+
+      const w = Math.max(960, idoc.documentElement.scrollWidth, idoc.body.scrollWidth);
+      const h = Math.max(600, idoc.documentElement.scrollHeight, idoc.body.scrollHeight);
+      frame.style.width = w + "px";
+      frame.style.height = h + "px";
+
+              const extracted = [];
+      const textNodes = [];
+      const bodyRect = idoc.body.getBoundingClientRect();
+
+      // 1. Извлекаем все картинки <img> как отдельные блоки Canva
+      idoc.querySelectorAll("img").forEach(img => {
+        const r = img.getBoundingClientRect();
+        if (r.width < 12 || r.height < 12 || !img.src) return;
+        extracted.push({
+          id: uid(),
+          type: "image",
+          src: img.src,
+          x: Math.round(r.left - bodyRect.left),
+          y: Math.round(r.top - bodyRect.top),
+          width: Math.round(r.width),
+          height: Math.round(r.height),
+          rotation: 0,
+          opacity: 1,
+          borderColor: "transparent",
+          borderWidth: 0,
+          borderRadius: Math.round(parseFloat(idoc.defaultView.getComputedStyle(img).borderTopLeftRadius) || 0)
+        });
+        img.style.visibility = "hidden";
+      });
+
+      // 2. Извлекаем все текстовые блоки (включая строки с <b>, <i>, <span> внутри)
+      idoc.querySelectorAll("h1,h2,h3,h4,h5,p,button,label,li,td,th,a,span,div").forEach(el => {
+        if (el.closest("script, style, svg")) return;
+        const hasBlockChild = Array.from(el.children).some(ch =>
+          ["DIV", "P", "H1", "H2", "H3", "H4", "UL", "OL", "TABLE", "BUTTON", "SECTION", "ARTICLE"].includes(ch.tagName)
+        );
+        if (hasBlockChild) return;
+
+        const txt = el.innerText?.trim();
+        if (!txt) return;
+        const r = el.getBoundingClientRect();
+        if (r.width < 8 || r.height < 8) return;
+
+        // Если родитель (например, button или p) содержит только этот элемент — берём родителя целиком
+        const parent = el.parentElement;
+        const target = (parent && ["BUTTON", "H1", "H2", "H3", "H4", "P", "LABEL", "LI", "TD", "TH", "A"].includes(parent.tagName) && parent.innerText?.trim() === txt)
+          ? parent : el;
+
+        if (textNodes.some(n => n === target || n.contains(target))) return;
+        textNodes.push(target);
+
+
+        const tr = target.getBoundingClientRect();
+        const cs = idoc.defaultView.getComputedStyle(target);
+        const bg = cs.backgroundColor;
+        const hasBg = bg && bg !== "rgba(0, 0, 0, 0)" && bg !== "transparent";
+        const bw = parseFloat(cs.borderTopWidth) || 0;
+
+        extracted.push({
+          id: uid(),
+          type: "text",
+          text: target.innerText.trim(),
+          x: Math.round(tr.left - bodyRect.left),
+          y: Math.round(tr.top - bodyRect.top),
+          width: Math.max(40, Math.round(tr.width + 8)),
+          height: Math.max(28, Math.round(tr.height + 6)),
+          rotation: 0,
+          opacity: 1,
+          fontFamily: "Inter, sans-serif",
+          fontSize: Math.round(parseFloat(cs.fontSize) || 18),
+          fontWeight: (Number(cs.fontWeight) >= 600 || cs.fontWeight === "bold") ? "bold" : "normal",
+          fontStyle: cs.fontStyle === "italic" ? "italic" : "normal",
+          textAlign: ["center", "right"].includes(cs.textAlign) ? cs.textAlign : "left",
+          color: rgbToHex(cs.color),
+          bgColor: hasBg ? rgbToHex(bg) : "transparent",
+          borderColor: bw > 0 ? rgbToHex(cs.borderTopColor) : "transparent",
+          borderWidth: Math.round(bw),
+          borderRadius: Math.round(parseFloat(cs.borderTopLeftRadius) || 0),
+          padding: Math.round(parseFloat(cs.paddingTop) || 4)
+        });
+      });
+
+      // Прячем исходный текст на фоне, оставляя только градиенты, карточки и рамки
+      textNodes.forEach(n => {
+        n.style.color = "transparent";
+        n.style.background = "transparent";
+        n.style.borderColor = "transparent";
+        n.style.boxShadow = "none";
+      });
+
+      const snap = await html2canvas(idoc.body, {
+        scale: 2,
+        useCORS: true,
+        allowTaint: true,
+        backgroundColor: "#ffffff",
+        width: w,
+        height: h,
+        windowWidth: w,
+        windowHeight: h
+      });
+      frame.remove();
+
+      const page = createBlankPage(w, h, file.name.replace(/\.html?$/i, ""));
+      page.pdfRef = {
+        sourceId: null,
+        pageIndex: 0,
+        renderUrl: snap.toDataURL("image/png")
+      };
+      page.elements = extracted;
+
+
+      const cur = currentPage();
+      const isEmpty = project.pages.length === 1 && !cur.pdfRef && !cur.htmlLayer && cur.elements.length === 0;
+      if (isEmpty) {
+        project.pages = [page];
+        project.currentIndex = 0;
+      } else {
+        project.pages.splice(project.currentIndex + 1, 0, page);
+        project.currentIndex += 1;
+      }
+
+      renderAllCanva();
+      fitZoom();
+      notify("HTML загружен на весь лист! Можно клеить картинки и скачивать PDF.");
+    } catch (err) {
+      notify("Ошибка загрузки HTML: " + err.message);
+    }
+    e.target.value = "";
+  };
+
+
+
+    project.pages.push(createBlankPage(794, 1123, "Страница 1 (A4)"));
+  renderAllCanva();
+  fitZoom();
+  loadHtmlIntoEditor(HTML_TEMPLATES.sheet);
+})();
+</script>
+</body>
+</html>
+</template>
 
 <script>
 const lbFrame = document.getElementById("lessonBoardFrame");
@@ -7163,7 +11205,11 @@ if (lbFrame && lbTpl) {
   lbFrame.srcdoc = lbTpl.innerHTML;
 }
 
-
+const csFrame = document.getElementById("canvaStudioFrame");
+const csTpl = document.getElementById("canvaStudioTpl");
+if (csFrame && csTpl) {
+  csFrame.srcdoc = csTpl.innerHTML;
+}
 </script>
 </body>
 </html>
