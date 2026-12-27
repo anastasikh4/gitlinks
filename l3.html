@@ -223,7 +223,40 @@ textarea {
   border-bottom:1px solid var(--border);
 }
 
-.workspace-title { margin-right:auto; font-weight:900; }
+.workspace-title { font-weight:900; white-space:nowrap; }
+.quick-switcher {
+  display:flex;
+  align-items:center;
+  gap:4px;
+  margin:0 auto 0 12px;
+  padding:3px;
+  background:#111e34;
+  border:1px solid var(--border);
+  border-radius:10px;
+  overflow-x:auto;
+  max-width:60vw;
+}
+.quick-switcher button {
+  padding:4px 9px;
+  border:1px solid transparent;
+  border-radius:7px;
+  background:transparent;
+  color:var(--muted);
+  font-size:.75rem;
+  font-weight:700;
+  white-space:nowrap;
+  transition:.15s;
+}
+.quick-switcher button:hover {
+  color:var(--text);
+  background:#1c3052;
+}
+.quick-switcher button.active {
+  color:#082a35;
+  background:var(--cyan);
+  border-color:#b8fff4;
+}
+
 
 .workspace-controls {
   display:flex;
@@ -782,6 +815,8 @@ textarea.text-editor::placeholder {
 }
 
 .dock {
+  display: none !important;
+
   position:fixed;
   z-index:150;
   right:15px;
@@ -1465,18 +1500,13 @@ function closeWindow(name) {
 }
 
 function updateDock() {
-  const dock = $("#dock");
-  dock.replaceChildren();
-
-  Object.entries(windows).forEach(([key, item]) => {
-    if (item.state !== "minimized") return;
-
-    const button = document.createElement("button");
-    button.textContent = "Restore " + item.title;
-    button.onclick = () => openWindow(key);
-    dock.appendChild(button);
+  $$(".quick-switcher button[data-ws-id]").forEach(btn => {
+    const id = btn.dataset.wsId;
+    const isMinimized = windows[id]?.state === "minimized";
+    btn.textContent = (isMinimized ? "• " : "") + btn.dataset.baseLabel;
   });
 }
+
 
 $$("[data-page]").forEach(button => {
   button.onclick = () => showPage(button.dataset.page);
@@ -1546,9 +1576,48 @@ function wrapCollapsible(elements) {
   elements.forEach(element => inner.appendChild(element));
 }
 
+const switcherItems = [
+  { type: "ws",   id: "html",    label: "1. HTML" },
+  { type: "ws",   id: "image",   label: "2. Image" },
+  { type: "ws",   id: "pdf",     label: "3. PDF" },
+  { type: "ws",   id: "compare", label: "4. 2-Page" },
+  { type: "page", id: "prompts", label: "5. Prompts" },
+  { type: "ws",   id: "board",   label: "6. Board" },
+  { type: "ws",   id: "canva",   label: "7. Canva" }
+];
+
 Object.entries(windows).forEach(([name, item]) => {
   const header = item.element.querySelector(".workspace-header");
   const controls = item.element.querySelector(".workspace-controls");
+
+  const switcher = document.createElement("div");
+  switcher.className = "quick-switcher";
+
+  switcherItems.forEach(s => {
+     const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = s.label;
+    b.dataset.baseLabel = s.label;
+    if (s.type === "ws") b.dataset.wsId = s.id;
+
+    if (s.type === "ws" && s.id === name) b.classList.add("active");
+
+    b.onclick = () => {
+      if (s.type === "ws") {
+        if (s.id === name) return;
+        minimizeWindow(name);
+        openWindow(s.id);
+      } else {
+        minimizeWindow(name);
+        showPage(s.id);
+      }
+    };
+    switcher.appendChild(b);
+  });
+
+  const titleEl = header.querySelector(".workspace-title");
+  if (titleEl) titleEl.after(switcher);
+
 
   const hideButton = document.createElement("button");
   hideButton.type = "button";
@@ -2916,9 +2985,9 @@ function createBoard(host, id) {
     iframe.style.width = "1250px";
     iframe.style.height = "820px";
 
-    const sandbox = [];
-    if (scriptsEnabled) sandbox.push("allow-scripts");
-    if (url) sandbox.push("allow-forms");
+     const sandbox = ["allow-scripts", "allow-forms", "allow-popups"];
+    if (url) sandbox.push("allow-same-origin");
+
 
     iframe.setAttribute("sandbox", sandbox.join(" "));
 
@@ -3279,7 +3348,7 @@ $("#openHtmlLink").onclick = () => {
     return;
   }
 
-  htmlBoard.showHtml("", url, false);
+  htmlBoard.showHtml("", url, true);
   toast("Some sites block embedding in a viewer.");
 };
 
@@ -3823,7 +3892,7 @@ async function openInCompare(board, source, statusElement) {
 
     if (kind === "html") {
       if (source.file) board.showHtml(await source.file.text(), "", false);
-      else board.showHtml("", source.url, false);
+      else board.showHtml("", source.url, true);
     }
 
     if (kind === "image") {
@@ -5301,6 +5370,7 @@ updateDock();
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Lesson Board</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;700&family=Nunito:wght@600;800&display=swap">
 
 <!-- ============ RUNTIME CSS (also embedded in exported lessons) ============ -->
 <style id="lbCss">
@@ -5364,13 +5434,14 @@ updateDock();
 .lb-conn-wrap{position:relative;user-select:none;touch-action:none}
 .lb-conn-svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2}
 .lb-conn-cols{position:relative;z-index:1;display:flex;justify-content:space-between;gap:54px}
-.lb-conn-col{flex:1;display:flex;flex-direction:column;gap:12px}
-.lb-conn-node{position:relative;display:flex;align-items:center;justify-content:center;min-height:48px;padding:10px 16px;border:2px solid #d9def0;border-radius:12px;background:#f7f8fe;font-weight:700;font-size:15px;cursor:pointer;text-align:center;transition:.15s}
+.lb-conn-col{flex:1;display:flex;flex-direction:column;justify-content:space-between;gap:14px}
+.lb-conn-node{position:relative;display:flex;align-items:center;justify-content:center;flex:1;min-height:54px;padding:10px 18px;border:2px solid #d9def0;border-radius:14px;background:#f7f8fe;font-weight:700;font-size:15px;cursor:pointer;text-align:center;transition:.15s}
 .lb-conn-node:hover{border-color:var(--lb-accent);background:#eef1ff}
 .lb-conn-node.active{border-color:var(--lb-accent);background:#eef1ff;box-shadow:0 0 0 3px #c9d2ff}
-.lb-conn-dot{position:absolute;top:50%;width:15px;height:15px;border-radius:50%;background:#fff;border:3px solid var(--lb-accent);transform:translateY(-50%);cursor:crosshair}
+.lb-conn-dot{position:absolute;top:50%;width:16px;height:16px;border-radius:50%;background:#fff;border:3.5px solid var(--lb-accent);transform:translateY(-50%);cursor:crosshair;box-shadow:0 2px 6px #0002}
 .lb-conn-col.left .lb-conn-dot{right:-9px}
 .lb-conn-col.right .lb-conn-dot{left:-9px}
+
 
 .lb-gap{font-size:18px;line-height:2.1}
 .lb-gap input,.lb-gap select{font:700 16px Inter,Arial,sans-serif;padding:4px 7px;margin:0 4px;border:2px solid #c3cadb;border-radius:8px;background:#fff}
@@ -6058,8 +6129,9 @@ const MOVABLE = ["heading", "text", "image", "sticky", "shape", "dialogue", "qui
       });
       body.append(zone, bank);
     }
-      else if (b.type === "connect") {
-      const SVG_NS = "http://www.w3.org/2000/svg";
+     
+    else if (b.type === "connect") {
+const SVG_NS = "http://www.w3.org/2000/svg";
       const pairs = b.pairs || [];
       const wrap = h("div", "lb-conn-wrap");
       const svg = document.createElementNS(SVG_NS, "svg");
@@ -6075,10 +6147,33 @@ const MOVABLE = ["heading", "text", "image", "sticky", "shape", "dialogue", "qui
       const links = new Map();
       let selectedSide = null, selectedIdx = -1;
 
+      function getZoomScale() {
+        const wr = wrap.getBoundingClientRect();
+        return wrap.offsetWidth ? (wr.width / wrap.offsetWidth) : 1;
+      }
+
       function dotCenter(dot) {
         const wr = wrap.getBoundingClientRect();
         const dr = dot.getBoundingClientRect();
-        return { x: dr.left - wr.left + dr.width / 2, y: dr.top - wr.top + dr.height / 2 };
+        const s = getZoomScale();
+        return {
+          x: (dr.left - wr.left + dr.width / 2) / s,
+          y: (dr.top - wr.top + dr.height / 2) / s
+        };
+      }
+
+      function makeCurvePath(p1, p2, color, dashed) {
+        const dx = Math.max(40, Math.abs(p2.x - p1.x) * 0.5);
+        const c1x = p1.x + (p2.x >= p1.x ? dx : -dx);
+        const c2x = p2.x - (p2.x >= p1.x ? dx : -dx);
+        const path = document.createElementNS(SVG_NS, "path");
+        path.setAttribute("d", `M ${p1.x} ${p1.y} C ${c1x} ${p1.y}, ${c2x} ${p2.y}, ${p2.x} ${p2.y}`);
+        path.setAttribute("fill", "none");
+        path.setAttribute("stroke", color);
+        path.setAttribute("stroke-width", "3.5");
+        path.setAttribute("stroke-linecap", "round");
+        if (dashed) path.setAttribute("stroke-dasharray", "7 5");
+        return path;
       }
 
       function redrawLines(tempLine) {
@@ -6087,23 +6182,16 @@ const MOVABLE = ["heading", "text", "image", "sticky", "shape", "dialogue", "qui
           const lNode = leftNodes[li], rNode = rightNodes[info.rightIdx];
           if (!lNode || !rNode) return;
           const p1 = dotCenter(lNode.dot), p2 = dotCenter(rNode.dot);
-          const line = document.createElementNS(SVG_NS, "line");
-          line.setAttribute("x1", p1.x); line.setAttribute("y1", p1.y);
-          line.setAttribute("x2", p2.x); line.setAttribute("y2", p2.y);
-          line.setAttribute("stroke", info.status === "ok" ? "#16a34a" : info.status === "bad" ? "#dc2626" : "#4262ff");
-          line.setAttribute("stroke-width", "3.5");
-          line.setAttribute("stroke-linecap", "round");
-          svg.appendChild(line);
+          const color = info.status === "ok" ? "#16a34a" : info.status === "bad" ? "#dc2626" : "#4262ff";
+          svg.appendChild(makeCurvePath(p1, p2, color, false));
         });
         if (tempLine) {
-          const line = document.createElementNS(SVG_NS, "line");
-          line.setAttribute("x1", tempLine.x1); line.setAttribute("y1", tempLine.y1);
-          line.setAttribute("x2", tempLine.x2); line.setAttribute("y2", tempLine.y2);
-          line.setAttribute("stroke", "#6366f1");
-          line.setAttribute("stroke-width", "3");
-          line.setAttribute("stroke-dasharray", "6 4");
-          line.setAttribute("stroke-linecap", "round");
-          svg.appendChild(line);
+          svg.appendChild(makeCurvePath(
+            { x: tempLine.x1, y: tempLine.y1 },
+            { x: tempLine.x2, y: tempLine.y2 },
+            "#6366f1",
+            true
+          ));
         }
       }
 
@@ -6129,11 +6217,19 @@ const MOVABLE = ["heading", "text", "image", "sticky", "shape", "dialogue", "qui
           e.preventDefault(); e.stopPropagation();
           const start = dotCenter(dot);
           const wr = wrap.getBoundingClientRect();
+          const s = getZoomScale();
           let moved = false;
 
           const onMove = ev => {
             if (!moved && Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) > 6) moved = true;
-            if (moved) redrawLines({ x1: start.x, y1: start.y, x2: ev.clientX - wr.left, y2: ev.clientY - wr.top });
+            if (moved) {
+              redrawLines({
+                x1: start.x,
+                y1: start.y,
+                x2: (ev.clientX - wr.left) / s,
+                y2: (ev.clientY - wr.top) / s
+              });
+            }
           };
 
           const onUp = ev => {
@@ -7283,7 +7379,8 @@ function renderInspector() {
       fld("Font", sIn(b, "font", [
         ["", "Default (Inter)"],
         ["Georgia, serif", "Book (Serif)"],
-        ["'Comic Sans MS', cursive", "Playful (Kids)"],
+       ["'Fredoka', 'Chalkboard SE', sans-serif", "Playful Rounded (Fredoka)"],
+["'Nunito', 'Trebuchet MS', sans-serif", "Soft Modern (Nunito)"],
         ["'Courier New', monospace", "Typewriter"],
         ["Arial, sans-serif", "Classic (Arial)"]
       ]))
@@ -7292,14 +7389,17 @@ function renderInspector() {
 
 
   switch (b.type) {
-    case "heading": add(fld("Text", tIn(b, "text")), fld("Preset", sIn(b, "level", [["1", "Large"], ["2", "Medium"], ["3", "Small"]], true)), fld("Font size (px)", tIn(b, "size", "number")), fld("Font", sIn(b, "font", [["", "Default (Inter)"], ["Georgia, serif", "Book (Serif)"], ["'Comic Sans MS', cursive", "Playful (Kids)"], ["'Courier New', monospace", "Typewriter"], ["Arial, sans-serif", "Classic (Arial)"]])), fld("Colour", tIn(b, "color", "color")), fld("Align", sIn(b, "align", [["left", "Left"], ["center", "Centre"], ["right", "Right"]]))); break;
-    case "text": add(fld("Text", tIn(b, "text", "area"), "Use **double asterisks** for bold."), fld("Font size (px)", tIn(b, "size", "number")), fld("Font", sIn(b, "font", [["", "Default (Inter)"], ["Georgia, serif", "Book (Serif)"], ["'Comic Sans MS', cursive", "Playful (Kids)"], ["'Courier New', monospace", "Typewriter"], ["Arial, sans-serif", "Classic (Arial)"]])), fld("Align", sIn(b, "align", [["left", "Left"], ["center", "Centre"], ["right", "Right"]]))); break;
+    case "heading": add(fld("Text", tIn(b, "text")), fld("Preset", sIn(b, "level", [["1", "Large"], ["2", "Medium"], ["3", "Small"]], true)), fld("Font size (px)", tIn(b, "size", "number")), fld("Font", sIn(b, "font", [["", "Default (Inter)"], ["Georgia, serif", "Book (Serif)"], ["'Fredoka', 'Chalkboard SE', sans-serif", "Playful Rounded (Fredoka)"],
+["'Nunito', 'Trebuchet MS', sans-serif", "Soft Modern (Nunito)"], ["'Courier New', monospace", "Typewriter"], ["Arial, sans-serif", "Classic (Arial)"]])), fld("Colour", tIn(b, "color", "color")), fld("Align", sIn(b, "align", [["left", "Left"], ["center", "Centre"], ["right", "Right"]]))); break;
+    case "text": add(fld("Text", tIn(b, "text", "area"), "Use **double asterisks** for bold."), fld("Font size (px)", tIn(b, "size", "number")), fld("Font", sIn(b, "font", [["", "Default (Inter)"], ["Georgia, serif", "Book (Serif)"], ["'Fredoka', 'Chalkboard SE', sans-serif", "Playful Rounded (Fredoka)"],
+["'Nunito', 'Trebuchet MS', sans-serif", "Soft Modern (Nunito)"], ["'Courier New', monospace", "Typewriter"], ["Arial, sans-serif", "Classic (Arial)"]])), fld("Align", sIn(b, "align", [["left", "Left"], ["center", "Centre"], ["right", "Right"]]))); break;
 
     case "image": add(imageIn(b, "src"), fld("Caption", tIn(b, "caption")), fld("Fit", sIn(b, "fit", [["contain", "Whole image"], ["cover", "Fill frame"]]))); break;
     case "video": add(fld("YouTube or .mp4 link", tIn(b, "url"), "Example: https://www.youtube.com/watch?v=...")); break;
     case "embed": add(fld("Embed link", tIn(b, "url"), "Use the embed/share link from WordWall, LearningApps, Genially, Liveworksheets and similar sites. Some sites do not allow embedding."), fld("Height (px)", tIn(b, "h", "number"))); break;
     case "dialogue": add(fld("Lines (Name: text | Name: {Right reply|Wrong 1|Wrong 2} | Name: I [missing] word)", listIn(b, "lines", a => a.map(l => l.who + ": " + l.text).join("\n"), t => lines(t).map(s => { const x = split2(s, ":"); return x ? { who: x[0], text: x[1] } : { who: "", text: s }; }))), cIn(b, "reveal", "Show lines one by one for the student")); break;
-       case "sticky": add(fld("Text", tIn(b, "text", "area")), fld("Font size (px)", tIn(b, "size", "number")), fld("Font", sIn(b, "font", [["", "Default (Inter)"], ["Georgia, serif", "Book (Serif)"], ["'Comic Sans MS', cursive", "Playful (Kids)"], ["'Courier New', monospace", "Typewriter"]])), fld("Colour", tIn(b, "color", "color"))); break;
+       case "sticky": add(fld("Text", tIn(b, "text", "area")), fld("Font size (px)", tIn(b, "size", "number")), fld("Font", sIn(b, "font", [["", "Default (Inter)"], ["Georgia, serif", "Book (Serif)"], ["'Fredoka', 'Chalkboard SE', sans-serif", "Playful Rounded (Fredoka)"],
+["'Nunito', 'Trebuchet MS', sans-serif", "Soft Modern (Nunito)"], ["'Courier New', monospace", "Typewriter"]])), fld("Colour", tIn(b, "color", "color"))); break;
 
     case "shape": add(fld("Colour", tIn(b, "color", "color"))); break;
     case "divider": add(el("div", "note", "A dashed line that separates sections.")); break;
@@ -7379,7 +7479,8 @@ function buildHtml(payload) {
   const data = JSON.stringify(payload).replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
   const title = String(payload.type === "collection" ? payload.collection.name : payload.doc.title).replace(/[<>&"]/g, "");
   const END = "</scr" + "ipt>";
-  return "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"UTF-8\">\n<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n<title>" + title + "</title>\n<style>html,body{height:100%;margin:0}body{overflow:hidden;background:#f5f6fa}#root{position:fixed;inset:0}" + css + "</style>\n</head>\n<body>\n<div id=\"root\"></div>\n<script>\nconst DATA = " + data + ";\nconst RT = (" + LBRuntime.toString() + ")();\nconst root = document.getElementById(\"root\");\nif (DATA.type === \"collection\") RT.playCollection(DATA.collection, DATA.docs, root, {});\nelse RT.play(DATA.doc, root, {});\n" + END + "\n</body>\n</html>";
+ return "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"UTF-8\">\n<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n<title>" + title + "</title>\n<link rel=\"stylesheet\" href=\"https://fonts.googleapis.com/css2?family=Fredoka:wght@500;700&family=Nunito:wght@600;800&display=swap\">\n<style>html,body{height:100%;margin:0}body{overflow:hidden;background:#f5f6fa}#root{position:fixed;inset:0}" + css + "</style>\n</head>\n<body>\n<div id=\"root\"></div>\n<script>\nconst DATA = " + data + ";\nconst RT = (" + LBRuntime.toString() + ")();\nconst root = document.getElementById(\"root\");\nif (DATA.type === \"collection\") RT.playCollection(DATA.collection, DATA.docs, root, {});\nelse RT.play(DATA.doc, root, {});\n" + END + "\n</body>\n</html>";
+
 }
 function exportDoc(d) { download(buildHtml({ type: "doc", doc: d }), fname(d.title) + ".html", "text/html"); toast("HTML downloaded. Upload it to GitHub Pages."); }
 
@@ -7518,6 +7619,10 @@ $("#fileCsv").onchange = async e => {
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Canva Studio · PDF, Дизайн и HTML Редактор</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;700&family=Nunito:wght@600;800&family=Rubik:wght@500;700&family=Comfortaa:wght@600;700&family=Caveat:wght@600;700&family=Pacifico&family=Oswald:wght@600;700&family=Playfair+Display:wght@600;700&family=Montserrat:wght@600;800&family=JetBrains+Mono:wght@500;700&display=swap">
+
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;700&family=Nunito:wght@600;800&display=swap">
+
 <style>
   :root {
     --bg: #090d16;
@@ -8479,12 +8584,21 @@ $("#fileCsv").onchange = async e => {
       <div id="elPropsSection" class="prop-group hidden">
         <!-- Текстовые -->
         <div id="textProps" class="prop-group hidden">
-          <select id="propFont" class="inp" style="width:120px;padding:4px 6px;height:28px;">
-            <option value="Inter, sans-serif">Обычный (Sans)</option>
-            <option value="Georgia, serif">Книжный (Serif)</option>
-            <option value="'Comic Sans MS', cursive">Игровой</option>
-            <option value="'Courier New', monospace">Печатный</option>
+                      <select id="propFont" class="inp" style="width:155px;padding:4px 6px;height:28px;">
+            <option value="Inter, sans-serif">Обычный (Inter)</option>
+            <option value="'Montserrat', sans-serif">Современный (Montserrat)</option>
+            <option value="'Nunito', sans-serif">Мягкий (Nunito)</option>
+            <option value="'Rubik', sans-serif">Геометрический (Rubik)</option>
+            <option value="'Fredoka', 'Comfortaa', sans-serif">Игровой пухлый (Fredoka)</option>
+            <option value="'Comfortaa', cursive">Округлый (Comfortaa)</option>
+            <option value="'Caveat', cursive">Рукописный (Caveat)</option>
+            <option value="'Pacifico', cursive">Каллиграфия (Pacifico)</option>
+            <option value="'Oswald', sans-serif">Плакатный (Oswald)</option>
+            <option value="'Playfair Display', serif">Книжный элегантный (Playfair)</option>
+            <option value="'JetBrains Mono', monospace">Печатный код (Mono)</option>
           </select>
+
+
           <input type="number" id="propFontSize" class="inp" min="8" max="200" style="width:58px;padding:4px 6px;height:28px;" title="Размер шрифта">
           <button type="button" class="pbtn" id="propBold" title="Жирный"><b>B</b></button>
           <button type="button" class="pbtn" id="propItalic" title="Курсив"><i>I</i></button>
@@ -11213,3 +11327,4 @@ if (csFrame && csTpl) {
 </script>
 </body>
 </html>
+
